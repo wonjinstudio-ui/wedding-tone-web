@@ -18,6 +18,7 @@ import { PhotoInfo } from "@/components/app/histogram";
 import { api, ApiError, renderUrl, type Settings, type Zone } from "@/lib/api";
 import { usePreview } from "@/lib/preview";
 import { useAccountPrefs, zoneColor } from "@/lib/hooks";
+import { useConfirm, useLeaveGuard } from "@/components/app/confirm";
 
 // 장면(코드 이름 zone)마다 다른 빛 값(노출·색온도·틴트)은 빼고, 작가 스타일 값만 다른 장면에서 가져옴 (2026-11-23 페르소나 피드백)
 // 2026-11-24(페르소나 4차): 하이라이트·섀도는 장면마다 다른 값이라 빼고 진짜 스타일 값만(역광 구역의 섀도 +15가 밤 장면에 따라가던 문제)
@@ -58,6 +59,14 @@ export default function ReferencePage() {
   const z = zones[cur];
   const S: Settings | null = z ? edits[z.zone] ?? { ...base(z), ...(z.settings ?? {}) } : null;
   const dirty = z && S && JSON.stringify(S) !== JSON.stringify({ ...base(z), ...(z.settings ?? {}) });
+  // 장면을 옮겨 다녀도 바꾼 값은 남아 있음 → 어느 장면이든 저장 안 한 값이 있으면 화면을 떠나기 전에 물음
+  const unsaved = zones.filter((x) => edits[x.zone] && JSON.stringify(edits[x.zone]) !== JSON.stringify({ ...base(x), ...(x.settings ?? {}) }));
+  const [leaveAsk, leaveEl] = useConfirm();
+  useLeaveGuard(unsaved.length > 0, leaveAsk, {
+    title: "저장하지 않은 보정값이 있어요",
+    body: `${unsaved.map((x) => `장면 ${x.zone + 1}`).join(", ")}의 바꾼 값을 아직 저장하지 않았어요. 이대로 나가면 사라져요.`,
+    ok: "저장 안 하고 나가기", cancel: "머무르기", danger: true,
+  });
   // 색온도가 비어 있으면(찍은 그대로) 그 구역의 찍힌 색온도로 보여 줌
   const val = (k: keyof Settings) => (S?.[k] as number | null | undefined) ?? (z ? (base(z)[k] as number) : 0) ?? 0;
   const set = (k: keyof Settings, v: number) => z && S && setEdits((e) => ({ ...e, [z.zone]: { ...S, [k]: v } }));
@@ -339,7 +348,10 @@ export default function ReferencePage() {
   return (
     <DesktopOnly>
       <WorkNext>
-        <Button className="h-8 rounded-lg px-3.5 text-[13px]" disabled={!allSaved} onClick={() => router.push(`/w/${id}/fixes`)}
+        <Button className="h-8 rounded-lg px-3.5 text-[13px]" disabled={!allSaved} onClick={async () => {
+            if (unsaved.length && !(await leaveAsk({ title: "저장하지 않은 보정값이 있어요", body: `${unsaved.map((x) => `장면 ${x.zone + 1}`).join(", ")}의 바꾼 값을 아직 저장하지 않았어요.`, ok: "저장 안 하고 넘어가기", cancel: "머무르기", danger: true }))) return;
+            router.push(`/w/${id}/fixes`);
+          }}
           title={allSaved ? undefined : "장면마다 기준 사진을 저장하면 넘어갈 수 있어요"}>다음: 직접 맞추기 →</Button>
       </WorkNext>
       <WorkLayout left={left} toolbar={toolbar} center={center} right={right} strip={stripEl} status={status} />
@@ -353,6 +365,7 @@ export default function ReferencePage() {
           {z && <Candidates id={id} zone={z.zone} current={z.ref} onPick={changeRef} />}
         </DialogContent>
       </Dialog>
+      {leaveEl}
     </DesktopOnly>
   );
 }

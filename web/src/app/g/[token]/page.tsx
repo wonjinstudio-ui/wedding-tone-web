@@ -235,7 +235,7 @@ function Viewer({ token, list, index, onIndex, onClose, onSave, locked }: {
         <textarea value={note} maxLength={500} rows={1} placeholder={locked ? "메모 없음" : "작가님께 메모 (예: 얼굴을 조금 밝게)"} readOnly={locked}
           onFocus={() => { typing.current = true; }} onBlur={() => { typing.current = false; saveNote(); }}
           onChange={(e) => { setNote(e.target.value); setSaved("idle"); }}
-          className="min-h-11 min-w-0 flex-1 resize-none rounded-xl bg-white/10 px-3 py-2.5 text-sm text-white placeholder:text-white/45 focus:outline-none focus:ring-2 focus:ring-white/40" />
+          className="min-h-11 min-w-0 flex-1 resize-none rounded-xl bg-white/10 px-3 py-2.5 text-md text-white placeholder:text-white/45 focus:outline-none focus:ring-2 focus:ring-white/40" />
         <a href={galleryPhotoUrl(token, p.name, "full", true)} aria-label="이 사진 받기" className="grid size-11 place-items-center rounded-full bg-white/10 hover:bg-white/20"><Download className="size-5" /></a>
         {saved !== "idle" && <span role="status" className="basis-full text-xs text-white/60">{saved === "saving" ? "메모 저장 중…" : "메모를 저장했어요 ✓"}</span>}
       </div>

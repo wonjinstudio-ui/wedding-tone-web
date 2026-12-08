@@ -24,7 +24,7 @@ export default function AccountPage() {
     try {
       await api.deleteAccount(u.has_password ? { password: secret } : { confirm: secret });
       // 화면을 새로 불러 로그인 화면으로(캐시를 먼저 비우면 '로그인 필요' 이동이 안내 문구를 덮어썼음)
-      window.location.replace("/login?error=" + encodeURIComponent("계정을 지웠어요. 올린 사진과 결과도 곧 모두 지워져요."));
+      window.location.replace("/login?error=deleted");
     } catch (x) {
       setErr(x instanceof ApiError ? x.message : "지우지 못했어요. 잠시 뒤 다시 시도해 주세요");
     } finally { setBusy(false); }

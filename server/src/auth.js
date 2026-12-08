@@ -201,20 +201,21 @@ async function oauthCallback(ctx, req, res, { provider }) {
   const code = url.searchParams.get('code');
   const state = url.searchParams.get('state');
   const saved = parseCookies(req)[STATE_COOKIE] || '';
+  // 문장 대신 짧은 코드만 넘김 — 웹은 정해 둔 문장만 보여 줌(주소에 아무 문장이나 넣어 공식 안내처럼 보이게 하는 것 막기, 2026-12-08)
   const fail = (why) => redirect(res, `${ctx.cfg.webOrigin}/login?error=${encodeURIComponent(why)}`,
     { 'Set-Cookie': cookie(STATE_COOKIE, '', { maxAge: 0, path: '/api/auth' }) });
-  if (!code || !state || saved !== `${provider}.${state}`) return fail('로그인 요청이 만료됐거나 맞지 않아요. 다시 시도해 주세요');
+  if (!code || !state || saved !== `${provider}.${state}`) return fail('expired');
   const tok = await fetch(p.tokenUrl, {
     method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ grant_type: 'authorization_code', code, client_id: p.clientId, client_secret: p.clientSecret,
       redirect_uri: `${ctx.cfg.publicUrl}/api/auth/${provider}/callback` }),
   });
-  if (!tok.ok) return fail('로그인 회사에서 토큰을 받지 못했어요');
+  if (!tok.ok) return fail('token');
   const { access_token: at } = await tok.json();
   const ur = await fetch(p.userUrl, { headers: { Authorization: `Bearer ${at}` } });
-  if (!ur.ok) return fail('로그인 회사에서 사용자 정보를 받지 못했어요');
+  if (!ur.ok) return fail('profile');
   const prof = PROVIDERS[provider].profile(await ur.json());
-  if (!prof.subject) return fail('사용자 정보가 비어 있어요');
+  if (!prof.subject) return fail('empty');
   // 이미 연결된 계정 → 그 계정 / 같은 이메일의 기존 계정 → 연결 / 없으면 새로
   let user;
   const link = ctx.db.app.get('SELECT * FROM oauth_accounts WHERE provider=? AND subject=?', provider, prof.subject);

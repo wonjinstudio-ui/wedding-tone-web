@@ -2,7 +2,7 @@
 // ② 결혼식 목록 — 바깥 화면(2026-12-08 개편, 시안 screens-v4 '결혼식 목록'): 큰 제목 · 무료 안내 띠 · 카드 안 줄(사진 3장 · 이름 · 단계 · 할 일 버튼 1개). DESIGN.md 12절
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -27,15 +27,20 @@ export default function Home() {
   const [title, setTitle] = useState("");
   const [err, setErr] = useState<string | null>(null);
 
+  // 빠르게 두 번 누르거나 Enter를 연달아 눌러도 한 건만 만듦(2026-12-08 점검: 두 건이 생겼음). 성공하면 화면을 옮기므로 잠근 채로 둠
+  const creating = useRef(false);
+  const [busy, setBusy] = useState(false);
   async function create(e: React.FormEvent) {
     e.preventDefault();
+    if (creating.current) return;
+    creating.current = true; setBusy(true);
     try {
       const { wedding } = await api.createWedding(title.trim());
       await qc.invalidateQueries({ queryKey: ["weddings"] });
       router.push(`/w/${wedding.id}/upload`);
-    } catch (x) { setErr(x instanceof ApiError ? x.message : "만들지 못했어요"); }
+    } catch (x) { setErr(x instanceof ApiError ? x.message : "만들지 못했어요"); creating.current = false; setBusy(false); }
   }
-  const newWedding = () => { setTitle(""); setErr(null); setOpen(true); };
+  const newWedding = () => { setTitle(""); setErr(null); creating.current = false; setBusy(false); setOpen(true); };
   // 체험 결과의 '새 결혼식 만들기'(로그인한 작가)에서 오면 바로 이름 정하는 창을 엶
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("new") !== "1") return;
@@ -100,7 +105,7 @@ export default function Home() {
             {err && <p role="alert" className="mt-2 text-sm text-danger-fg">{err}</p>}
             <DialogFooter className="mt-6">
               <Button type="button" variant="ghost" className="h-10" onClick={() => setOpen(false)}>취소</Button>
-              <Button type="submit" className="h-11 rounded-xl px-5">만들고 사진 올리기</Button>
+              <Button type="submit" disabled={busy} className="h-11 rounded-xl px-5">{busy ? "만드는 중…" : "만들고 사진 올리기"}</Button>
             </DialogFooter>
           </form>
         </DialogContent>

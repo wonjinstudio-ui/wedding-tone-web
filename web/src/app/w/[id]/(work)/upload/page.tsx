@@ -80,7 +80,8 @@ export default function UploadPage() {
       <input {...getInputProps()} />
       <input ref={folderInput} type="file" className="hidden" multiple
         {...({ webkitdirectory: "", directory: "" } as Record<string, string>)}
-        onChange={(e) => e.target.files && start(Array.from(e.target.files))} />
+        // 고른 뒤 칸을 비움: 안 비우면 멈춘 뒤 같은 폴더를 다시 골랐을 때 '바뀐 것 없음'으로 보고 아무 일도 안 일어남(2026-12-08 점검)
+        onChange={(e) => { const fs = e.target.files ? Array.from(e.target.files) : []; e.target.value = ""; if (fs.length) start(fs); }} />
 
       {/* 끌어다 놓는 동안 화면 가장자리에 흰 선 하나 */}
       {isDragActive && <div aria-hidden className="pointer-events-none absolute inset-4 rounded-2xl border-2 border-dashed border-text/50 bg-raised/40" />}

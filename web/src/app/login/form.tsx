@@ -18,6 +18,14 @@ const HOW: [string, string][] = [
   ["전체 적용 후 다운로드", "맞춘 값을 전체에 적용해 셀렉본 JPG로 드려요."],
 ];
 
+const LOGIN_ERRORS: Record<string, string> = {
+  expired: "로그인 요청이 만료됐거나 맞지 않아요. 다시 시도해 주세요.",
+  token: "카카오·Google에서 로그인 정보를 받지 못했어요. 다시 시도해 주세요.",
+  profile: "카카오·Google에서 사용자 정보를 받지 못했어요. 다시 시도해 주세요.",
+  empty: "카카오·Google 사용자 정보가 비어 있어요. 이메일로 가입해 주세요.",
+  deleted: "계정을 지웠어요. 올린 사진과 결과도 곧 모두 지워져요.",
+};
+
 export function LoginForm() {
   const router = useRouter();
   const qc = useQueryClient();
@@ -25,7 +33,11 @@ export function LoginForm() {
   const [mode, setMode] = useState<"login" | "signup">(params.get("mode") === "signup" ? "signup" : "login");   // 체험 화면에서 오면 가입부터
   const [email, setEmail] = useState("");
   const [pw, setPw] = useState("");
-  const [err, setErr] = useState<string | null>(params.get("error"));
+  // 주소의 ?error= 는 정해 둔 코드만 문장으로 바꿈. 아무 글이나 넣어도 화면에 공식 안내처럼 뜨던 것 막음(2026-12-08 점검)
+  const [err, setErr] = useState<string | null>(() => {
+    const c = params.get("error");
+    return c ? LOGIN_ERRORS[c] ?? "로그인하지 못했어요. 다시 시도해 주세요." : null;
+  });
   const [busy, setBusy] = useState(false);
   const [agree, setAgree] = useState(false);   // 가입할 때만: 이용 약관·개인정보 처리방침 동의(필수)
 
