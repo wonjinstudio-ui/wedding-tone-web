@@ -40,7 +40,7 @@ export function stagePath(w: Wedding): string {
   switch (w.stage) {
     case "uploading": return `${base}/upload`;
     case "analyzing": case "analyze_failed": return `${base}/processing`;
-    case "exporting": case "exported": return `${base}/download`;
+    case "exporting": case "exported": case "link_only": return `${base}/download`;
     case "learning": return `${base}/review`;
     default: {
       const next = w.progress?.next;

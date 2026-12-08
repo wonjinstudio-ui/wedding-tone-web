@@ -29,11 +29,12 @@ export type JobView = {
   created_at: string; finished_at: string | null;
   look_name?: string | null;   // 내보내기: 만들 때 고른 필터 이름(ZIP 이름에도 들어감)
 };
-export type Stage = "uploading" | "analyzing" | "analyze_failed" | "editing" | "learning" | "exporting" | "exported" | "deleting";
+export type Stage = "uploading" | "analyzing" | "analyze_failed" | "editing" | "learning" | "exporting" | "exported" | "link_only" | "deleting";
 export type Wedding = {
   id: string; title: string; paid: boolean; paid_via: string | null; created_at: string; delete_at: string;
   uploaded: number | null; planned?: number | null; stage: Stage; job?: JobView;
   share_submitted_at?: string | null; share_picked?: number;   // 신랑·신부 셀렉 완료(목록 줄)
+  share_until?: string | null;   // 신랑·신부 링크가 열려 있는 마지막 날(링크 없으면 null)
   progress?: { photos: number; zones: number; references_saved: number; fix_total: number; fix_done: number; learned: boolean; next: string;
     suspects: number; suspects_undecided: number; excluded: number; select_done: boolean };
 };
@@ -63,8 +64,10 @@ export type Exif = { iso?: number; focal?: number; fnumber?: number; shutter?: s
 export type Pick = { name: string; picked: boolean; note: string; updated_at?: string };
 /** 셀렉(2026-12-08 개편): limit 고를 장수(null이면 제한 없음), submitted_at '다 골랐어요' 누른 시각, picked 지금 갤러리에 있는 하트 수 */
 export type SelectState = { limit: number | null; submitted_at: string | null; picked: number };
-export type ShareInfo = { share: Share | null; ready: boolean; photos: number; delete_at: string; picks: Pick[] } & SelectState;
-export type Gallery = { title: string; photographer: string | null; delete_at: string; photos: Pick[] } & SelectState;
+/** until 링크 닫히는 날, zip_until 전체 받기(ZIP) 끝나는 날(null이면 이미 지움), can_extend 30일 더 늘릴 수 있음 */
+export type LinkPeriod = { until: string | null; zip_until: string | null; can_extend: boolean };
+export type ShareInfo = { share: Share | null; ready: boolean; photos: number; delete_at: string; picks: Pick[] } & SelectState & LinkPeriod;
+export type Gallery = { title: string; photographer: string | null; delete_at: string; until: string; zip_until: string | null; photos: Pick[] } & SelectState;
 /** 가입 전 체험(2026-12-08) */
 export type TrialPhoto = { id: number; name: string; zone: number; is_ref: boolean };
 export type TrialStatus = { trial: { delete_at: string; max_photos: number }; uploaded: number; stage: "uploading" | "analyzing" | "ready" | "failed";
@@ -106,6 +109,7 @@ export const api = {
   createShare: (id: string, limit?: number) => req<{ share: Share; limit: number | null }>("POST", `/api/weddings/${id}/share`, limit != null ? { limit } : undefined),
   setShareLimit: (id: string, limit: number) => req<{ limit: number }>("PATCH", `/api/weddings/${id}/share`, { limit }),
   reopenShare: (id: string) => req("POST", `/api/weddings/${id}/share/reopen`),
+  extendShare: (id: string) => req<{ until: string; can_extend: boolean }>("POST", `/api/weddings/${id}/share/extend`),
   deleteShare: (id: string) => req("DELETE", `/api/weddings/${id}/share`),
   // 신랑·신부 링크: 신랑·신부 쪽(로그인 없음, 비밀번호 4자리 쿠키)
   galleryUnlock: (token: string, pin: string) => req("POST", `/api/g/${token}/unlock`, { pin }),
@@ -177,6 +181,7 @@ export const COPY = {
   trial: "첫 결혼식 1건은 다운로드까지 무료예요 (최대 2,500장).",
   payWhen: "결제는 다운로드할 때만 해요.",
   retention: "올린 사진과 결과는 14일 뒤 자동으로 지워져요.",
+  retentionLink: "신랑·신부 링크를 열어 두면 링크 사진과 하트·메모만 링크가 닫힐 때까지 남아요.",
   noTraining: "올린 사진은 다른 작가나 AI 학습에 쓰지 않아요.",
   output: "긴 변 2400px JPG · 원본 파일 이름과 촬영 날짜 그대로.",
   leave: "창을 닫아도 계속돼요. 다시 들어오면 이어서 볼 수 있어요.",   // 알림은 허용한 작가에게만 가므로 약속하지 않음(2026-11-23)

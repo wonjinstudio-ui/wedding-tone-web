@@ -105,6 +105,8 @@ export function openDbs(cfg) {
   // 2026-12-08: 신랑·신부 셀렉(고를 장수·다 골랐어요)
   if (!wcols.includes('share_limit')) app.exec('ALTER TABLE weddings ADD COLUMN share_limit INTEGER');
   if (!wcols.includes('share_submitted_at')) app.exec('ALTER TABLE weddings ADD COLUMN share_submitted_at TEXT');
+  // 2026-12-08: 링크 기간(share_until)과 '원본은 지우고 링크만 남김'(work_deleted_at)
+  for (const c of ['share_until', 'work_deleted_at']) if (!wcols.includes(c)) app.exec(`ALTER TABLE weddings ADD COLUMN ${c} TEXT`);
   app.exec('CREATE UNIQUE INDEX IF NOT EXISTS weddings_share ON weddings(share_token) WHERE share_token IS NOT NULL');
   const jobs = open(cfg.jobsDb, JOBS_SCHEMA);
   const q = (db) => ({

@@ -8,6 +8,7 @@ import http from 'node:http';
 import { createApp } from '../src/server.js';
 import { presign } from '../src/storage.js';
 import { hashPassword, checkPassword } from '../src/auth.js';
+import { sweepExpired } from '../src/weddings.js';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wsnap-api-'));
 let app, base, fakeEngine, fakeOAuth, engineCalls = [];
@@ -557,4 +558,58 @@ test('계정 탈퇴: 비밀번호 확인 → 결혼식 삭제 작업 → 로그�
   const row = app.ctx.db.app.get("SELECT email, password_hash, deleted_at FROM users WHERE id=(SELECT user_id FROM weddings WHERE id=?)", w);
   assert.equal(row.email, null); assert.equal(row.password_hash, null); assert.ok(row.deleted_at);
   assert.equal((await call('POST', '/api/auth/signup', { json: { email: 'bye@example.com', password: 'password789', agree: true } })).status, 201);
+});
+
+// 2026-12-08 결정: 링크는 만든 날부터 30일, 30일씩 늘려 최대 오늘부터 90일, 다 고르면 14일 뒤 닫힘.
+// 결혼식 보관 기간(14일)이 먼저 끝나면 원본·ZIP만 지우고(trim) 링크는 기간까지 열어 둠.
+test('셀렉 링크 기간: 30일 → 늘리기(최대 90일) → 다 고르면 14일 → 보관 기간이 지나도 링크만 남김', async () => {
+  const days = (iso) => Math.round((Date.parse(iso) - Date.now()) / 86400e3);
+  const { w } = await galleryWedding('링크 기간 결혼식');
+  const { token, C } = await openLink(w, { limit: 2 });
+  let r = await call('GET', `/api/weddings/${w}/share`, { token: A });
+  assert.equal(days(r.body.until), 30); assert.equal(r.body.can_extend, true); assert.equal(days(r.body.zip_until), 14);
+  assert.equal(days((await call('GET', `/api/g/${token}`, { headers: C })).body.until), 30);
+  assert.equal((await call('POST', `/api/weddings/${w}/share/extend`, { token: B })).status, 404);
+  r = await call('POST', `/api/weddings/${w}/share/extend`, { token: A });
+  assert.equal(days(r.body.until), 60); assert.equal(r.body.can_extend, true);
+  r = await call('POST', `/api/weddings/${w}/share/extend`, { token: A });
+  assert.equal(days(r.body.until), 90); assert.equal(r.body.can_extend, false);
+  r = await call('POST', `/api/weddings/${w}/share/extend`, { token: A });
+  assert.equal(days(r.body.until), 90);                                                                  // 90일을 넘지 않음
+  // 새 링크로 바꿔도 기간은 그대로
+  const again = await openLink(w);
+  assert.equal(days((await call('GET', `/api/weddings/${w}/share`, { token: A })).body.until), 90);
+  // 다 고르면 14일
+  await call('PUT', `/api/g/${again.token}/picks/IMG_1.jpg`, { headers: again.C, json: { picked: true } });
+  assert.equal((await call('POST', `/api/g/${again.token}/submit`, { headers: again.C })).status, 200);
+  assert.equal(days((await call('GET', `/api/weddings/${w}/share`, { token: A })).body.until), 14);
+  // 다시 열면 최소 14일
+  r = await call('POST', `/api/weddings/${w}/share/reopen`, { token: A });
+  assert.equal(days(r.body.until), 14);
+  // 결혼식 보관 기간이 지남 → 링크가 열려 있으니 원본·ZIP만 지움(trim), 링크는 그대로
+  const db = app.ctx.db;
+  db.app.run("UPDATE weddings SET delete_at='2000-01-01T00:00:00+00:00' WHERE id=?", w);
+  sweepExpired(app.ctx);
+  const row = db.app.get('SELECT deleted_at, work_deleted_at FROM weddings WHERE id=?', w);
+  assert.equal(row.deleted_at, null); assert.ok(row.work_deleted_at);
+  assert.ok(db.jobs.get("SELECT 1 FROM jobs WHERE wedding_id=? AND kind='trim'", w));
+  assert.equal((await call('GET', `/api/g/${again.token}`, { headers: again.C })).status, 200);
+  r = await call('GET', `/api/g/${again.token}/zip`, { headers: again.C });
+  assert.equal(r.status, 410); assert.equal(r.body.error, '전체 받기 기간이 지났어요. 사진을 열어 한 장씩 받을 수 있어요');
+  assert.equal((await call('GET', `/api/g/${again.token}`, { headers: again.C })).body.zip_until, null);
+  assert.equal((await call('GET', `/api/weddings/${w}`, { token: A })).body.wedding.stage, 'link_only');
+  sweepExpired(app.ctx);                                                                                 // 두 번 돌려도 그대로
+  assert.equal(db.app.get('SELECT deleted_at FROM weddings WHERE id=?', w).deleted_at, null);
+  // 링크 기간이 끝나면 나머지도 지움
+  db.app.run("UPDATE weddings SET share_until='2000-01-01T00:00:00+00:00' WHERE id=?", w);
+  assert.equal((await call('GET', `/api/g/${again.token}`, { headers: again.C })).status, 404);
+  sweepExpired(app.ctx);
+  assert.ok(db.app.get('SELECT deleted_at FROM weddings WHERE id=?', w).deleted_at);
+  assert.ok(db.jobs.get("SELECT 1 FROM jobs WHERE wedding_id=? AND kind='delete'", w));
+  assert.equal(db.app.get('SELECT COUNT(*) AS n FROM share_picks WHERE wedding_id=?', w).n, 0);
+  // 링크가 없는 결혼식은 예전처럼 14일에 바로 지움
+  const plain = (await call('POST', '/api/weddings', { token: A, json: { title: '링크 없는 결혼식' } })).body.wedding.id;
+  db.app.run("UPDATE weddings SET delete_at='2000-01-01T00:00:00+00:00' WHERE id=?", plain);
+  sweepExpired(app.ctx);
+  assert.ok(db.app.get('SELECT deleted_at FROM weddings WHERE id=?', plain).deleted_at);
 });

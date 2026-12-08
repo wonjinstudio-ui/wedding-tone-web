@@ -78,7 +78,7 @@ export default function GalleryPage() {
       <section className="mx-auto max-w-[1280px] px-4 pb-4 pt-2 sm:px-6">
         <h1 className="text-[26px] font-bold leading-tight tracking-[-0.02em] sm:text-[34px]">{g.title}</h1>
         <p className="mt-2 text-sm text-text-2">
-          {g.photographer ? `${g.photographer} 작가 · ` : ""}사진 {fmt.n(g.photos.length)}장 · {fmt.date(g.delete_at)}까지 볼 수 있어요
+          {g.photographer ? `${g.photographer} 작가 · ` : ""}사진 {fmt.n(g.photos.length)}장 · {fmt.date(g.until ?? g.delete_at)}까지 볼 수 있어요
         </p>
         <p className="mt-3 max-w-[60ch] text-sm leading-relaxed text-text-2">
           {locked ? "고른 사진을 작가님께 보냈어요. 사진 보기와 받기는 그대로 할 수 있어요."
@@ -89,7 +89,7 @@ export default function GalleryPage() {
           <Button variant={onlyPicked ? "default" : "secondary"} className="h-10 rounded-xl" onClick={() => setOnlyPicked(!onlyPicked)} aria-pressed={onlyPicked}>
             <Heart className={cn(onlyPicked && "fill-current")} />하트만 보기 {fmt.n(pickedN)}
           </Button>
-          <Button variant="ghost" className="h-10 rounded-xl text-text-2" render={<a href={`/api/g/${token}/zip`} />} nativeButton={false}><Download />전체 받기 (ZIP)</Button>
+          {g.zip_until && <Button variant="ghost" className="h-10 rounded-xl text-text-2" render={<a href={`/api/g/${token}/zip`} />} nativeButton={false}><Download />전체 받기 (ZIP)</Button>}
         </div>
       </section>
       <div className="sticky top-0 z-20 border-y border-line bg-bg/90 backdrop-blur-md">

@@ -49,6 +49,12 @@ export const config = {
   maxPhotos: Number(env.MAX_PHOTOS || 2500),
   maxUploadBytes: Number(env.MAX_UPLOAD_BYTES || 15 * 1024 * 1024),  // 2400px JPG 한 장 상한
   retentionDays: Number(env.RETENTION_DAYS || 14),
+  // 신랑·신부 링크(2026-12-08 결정): 링크를 만든 날부터 30일, 작가가 30일씩 늘려 최대 오늘부터 90일.
+  // '다 골랐어요'를 누르면 그날부터 14일 뒤 닫힘. 결혼식 보관 기간(14일)이 먼저 끝나면 원본·작업 파일·ZIP은 지우고
+  // 링크용 사진(다운로드 파일 크기 JPG + 작은 미리보기)·하트·메모만 링크가 닫힐 때까지 남김.
+  shareDays: Number(env.SHARE_DAYS || 30),
+  shareMaxDays: Number(env.SHARE_MAX_DAYS || 90),
+  shareAfterSubmitDays: Number(env.SHARE_AFTER_SUBMIT_DAYS || 14),
   termsVersion: env.TERMS_VERSION || '2026-11-trial',   // 약관·처리방침을 바꾸면 올림
   trustProxy: env.TRUST_PROXY === '1',              // 운영: Caddy 뒤에서 실제 접속 IP를 X-Forwarded-For로 받음
   devPayments: env.DEV_PAYMENTS === '1',            // 개발용 '결제 완료' 버튼 허용(운영에서는 끔)

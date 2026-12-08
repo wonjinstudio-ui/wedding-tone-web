@@ -35,6 +35,8 @@ export function wedding(ctx, user, id) {
 }
 
 function stage(ctx, w) {
+  // 결혼식 보관 기간이 지나 원본·결과는 지웠고 신랑·신부 링크만 남은 상태(2026-12-08)
+  if (w.work_deleted_at) return { stage: 'link_only' };
   const act = activeJob(ctx.db, w.id);
   if (act) return { stage: { prepare: 'analyzing', learn: 'learning', export: 'exporting', delete: 'deleting' }[act.kind] || act.kind,
     job: jobView(act) };
@@ -51,7 +53,7 @@ function stage(ctx, w) {
 function view(ctx, w) {
   return { id: w.id, title: w.title, paid: !!w.paid, paid_via: w.paid_via, created_at: w.created_at, delete_at: w.delete_at,
     uploaded: ctx.storage.kind === 'local' ? ctx.storage.count(`uploads/${w.id}`) : null, planned: w.planned ?? null,
-    share_submitted_at: w.share_submitted_at ?? null,
+    share_submitted_at: w.share_submitted_at ?? null, share_until: w.share_token ? (w.share_until || w.delete_at) : null,
     ...(w.share_submitted_at ? { share_picked: pickedCount(ctx, w.id, galleryExport(ctx, w.id)?.names) } : {}), ...stage(ctx, w) };
 }
 
@@ -433,13 +435,29 @@ async function exif(ctx, req, res, { id, name }) {
 }
 
 // ---------- 14일 자동 삭제 ----------
+// 2026-12-08: 신랑·신부 링크가 아직 열려 있으면 원본·작업 파일·ZIP만 지우고('trim') 링크용 사진·하트·메모는 링크가 닫힐 때 지움
 export function sweepExpired(ctx) {
-  const rows = ctx.db.app.all('SELECT id FROM weddings WHERE deleted_at IS NULL AND delete_at < ?', now());
-  for (const r of rows) {
-    forget(ctx, r.id);
-    submitJob(ctx.db, r.id, 'delete');
+  const t = now();
+  let n = 0;
+  for (const w of ctx.db.app.all('SELECT * FROM weddings WHERE deleted_at IS NULL AND work_deleted_at IS NULL AND delete_at < ?', t)) {
+    const linkOpen = w.share_token && (w.share_until || w.delete_at) > t && galleryExport(ctx, w.id);
+    if (linkOpen) {
+      ctx.db.app.run('UPDATE weddings SET work_deleted_at=? WHERE id=?', t, w.id);
+      submitJob(ctx.db, w.id, 'trim');
+    } else {
+      forget(ctx, w.id);
+      submitJob(ctx.db, w.id, 'delete');
+    }
+    n++;
   }
-  return rows.length;
+  // 링크만 남은 결혼식: 링크가 닫혔거나 작가가 링크를 껐으면 나머지도 지움
+  for (const w of ctx.db.app.all(`SELECT id FROM weddings WHERE deleted_at IS NULL AND work_deleted_at IS NOT NULL
+                                  AND (share_token IS NULL OR COALESCE(share_until, delete_at) < ?)`, t)) {
+    forget(ctx, w.id);
+    submitJob(ctx.db, w.id, 'delete');
+    n++;
+  }
+  return n;
 }
 
 export function weddingRoutes(router) {

@@ -3,12 +3,13 @@
 // 마음에 드는 사진에 하트를 누르고 메모를 남김 → 작가 다운로드 화면에 '신랑·신부가 고른 사진' 목록으로 보임.
 // 셀렉(2026-12-08 개편): 작가가 고를 장수를 정하고(기본 30), 신랑·신부가 '다 골랐어요'를 누르면 하트·메모가 잠김.
 // 작가가 '셀렉 다시 열기'를 누르면 다시 고를 수 있음. 장수를 셀 때는 지금 갤러리에 있는 사진만 셈.
-// 사진·고르기·메모는 결혼식 보관 기간(14일)이 지나면 결혼식과 함께 지워짐.
+// 링크 기간(2026-12-08 결정, config.shareDays 등): 링크를 만든 날부터 30일, 작가가 30일씩 늘려 최대 오늘부터 90일,
+// '다 골랐어요' 뒤 14일. 결혼식 보관 기간(14일)이 먼저 끝나면 원본·ZIP은 지우고 링크용 사진·하트·메모만 링크가 닫힐 때까지 남김.
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { HttpError, send, readJson, parseCookies, cookie, rateLimiter } from './http.js';
 import { requireUser, clientIp } from './auth.js';
-import { newId, now } from './db.js';
+import { newId, now, isoAfter } from './db.js';
 import { wedding, streamExport, NAME, galleryExport, pickedCount } from './weddings.js';
 
 const COOKIE = 'ws_g';
@@ -19,6 +20,15 @@ const pinLimitLink = rateLimiter(60, 60 * 60_000);   // 링크 하나에 1시간
 const same = (a, b) => typeof a === 'string' && typeof b === 'string' && a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
 const shareUrl = (ctx, token) => `${ctx.cfg.webOrigin}/g/${token}`;
+
+/** 링크가 닫히는 때. 기간을 정하기 전에 만든 옛 링크는 결혼식 보관 기간 */
+export const linkUntil = (w) => w.share_until || w.delete_at;
+// 기간(일): config.js 값, 없으면 기본(시험 설정처럼 일부만 넘긴 경우)
+const D = (ctx) => ({ days: ctx.cfg.shareDays ?? 30, max: ctx.cfg.shareMaxDays ?? 90, after: ctx.cfg.shareAfterSubmitDays ?? 14 });
+const minIso = (a, b) => (a < b ? a : b);
+const maxIso = (a, b) => (a > b ? a : b);
+/** 전체 받기(ZIP)는 원본·결과를 지우기 전(결혼식 보관 기간)까지만 */
+const zipUntil = (w) => (w.work_deleted_at ? null : w.delete_at);
 
 const MAX_LIMIT = 500;
 const DEFAULT_LIMIT = 30;
@@ -48,6 +58,8 @@ function shareGet(ctx, req, res, { id }) {
   send(res, 200, {
     share: w.share_token ? { url: shareUrl(ctx, w.share_token), pin: w.share_pin, created_at: w.share_created_at } : null,
     ready: !!g && !!w.paid, photos: g ? g.names.length : 0, delete_at: w.delete_at, picks: picksOf(ctx, w.id, g?.names),
+    until: w.share_token ? linkUntil(w) : null, zip_until: zipUntil(w),
+    can_extend: !!w.share_token && linkUntil(w) < isoAfter(D(ctx).max - 1),
     limit: w.share_limit ?? null, submitted_at: w.share_submitted_at ?? null, picked: pickedCount(ctx, w.id, g?.names),
   });
 }
@@ -72,8 +84,10 @@ async function shareCreate(ctx, req, res, { id }) {
   const token = 'g' + (newId('') + newId('')).slice(0, 20);   // 100비트
   const pin = String(crypto.randomInt(0, 10000)).padStart(4, '0');
   const key = crypto.randomBytes(24).toString('base64url');
-  ctx.db.app.run('UPDATE weddings SET share_token=?, share_pin=?, share_key=?, share_created_at=?, share_limit=? WHERE id=?', token, pin, key, now(), limit, w.id);
-  send(res, 201, { share: { url: shareUrl(ctx, token), pin, created_at: now() }, limit });
+  // 기간: 처음 만들면 오늘부터 30일. 새 링크로 바꿀 때는 이미 정해진 기간을 그대로(줄이지 않음)
+  const until = w.share_token && w.share_until ? w.share_until : isoAfter(D(ctx).days);
+  ctx.db.app.run('UPDATE weddings SET share_token=?, share_pin=?, share_key=?, share_created_at=?, share_limit=?, share_until=? WHERE id=?', token, pin, key, now(), limit, until, w.id);
+  send(res, 201, { share: { url: shareUrl(ctx, token), pin, created_at: now() }, limit, until });
 }
 
 // 고를 장수 바꾸기(셀렉이 끝나기 전에만)
@@ -88,12 +102,25 @@ async function shareLimit(ctx, req, res, { id }) {
   send(res, 200, { limit: b.limit });
 }
 
-// 셀렉 다시 열기: 신랑·신부가 다시 하트·메모를 바꿀 수 있게
+// 링크 기간 늘리기: 30일 더(최대 오늘부터 90일)
+function shareExtend(ctx, req, res, { id }) {
+  const u = requireUser(ctx, req);
+  const w = wedding(ctx, u, id);
+  if (!w.share_token) throw new HttpError(404, '먼저 링크를 만들어 주세요');
+  const cap = isoAfter(D(ctx).max);
+  const from = maxIso(linkUntil(w), now());
+  const until = minIso(new Date(Date.parse(from) + D(ctx).days * 86400e3).toISOString().replace(/\.\d+Z$/, '+00:00'), cap);
+  ctx.db.app.run('UPDATE weddings SET share_until=? WHERE id=?', until, w.id);
+  send(res, 200, { until, can_extend: until < isoAfter(D(ctx).max - 1) });
+}
+
+// 셀렉 다시 열기: 신랑·신부가 다시 하트·메모를 바꿀 수 있게. 고를 시간이 남도록 링크는 오늘부터 최소 14일
 function shareReopen(ctx, req, res, { id }) {
   const u = requireUser(ctx, req);
   const w = wedding(ctx, u, id);
-  ctx.db.app.run('UPDATE weddings SET share_submitted_at=NULL WHERE id=?', w.id);
-  send(res, 200, { ok: true });
+  const until = w.share_token ? maxIso(linkUntil(w), isoAfter(D(ctx).after)) : w.share_until;
+  ctx.db.app.run('UPDATE weddings SET share_submitted_at=NULL, share_until=? WHERE id=?', until ?? null, w.id);
+  send(res, 200, { ok: true, until: until ?? null });
 }
 
 function shareDelete(ctx, req, res, { id }) {
@@ -107,7 +134,7 @@ function shareDelete(ctx, req, res, { id }) {
 function byToken(ctx, token) {
   if (!TOKEN.test(token)) throw new HttpError(404, '링크를 찾을 수 없어요');
   const w = ctx.db.app.get('SELECT * FROM weddings WHERE share_token=? AND deleted_at IS NULL', token);
-  if (!w) throw new HttpError(404, '링크가 바뀌었거나 보관 기간이 지나 사진이 지워졌어요. 작가님께 문의해 주세요');
+  if (!w || linkUntil(w) < now()) throw new HttpError(404, '링크가 바뀌었거나 볼 수 있는 기간이 지났어요. 작가님께 문의해 주세요');
   return w;
 }
 
@@ -123,7 +150,7 @@ async function unlock(ctx, req, res, { token }) {
   pinLimitLink(`g:${token}`);
   const b = await readJson(req);
   if (!same(String(b.pin ?? '').trim(), w.share_pin)) throw new HttpError(401, '비밀번호가 맞지 않아요');
-  const maxAge = Math.max(60, Math.floor((Date.parse(w.delete_at) - Date.now()) / 1000));
+  const maxAge = Math.max(60, Math.floor((Date.parse(linkUntil(w)) - Date.now()) / 1000));
   res.setHeader('Set-Cookie', cookie(COOKIE, w.share_key, { maxAge, secure: ctx.cfg.prod, path: `/api/g/${token}` }));
   send(res, 200, { ok: true });
 }
@@ -135,7 +162,7 @@ function gallery(ctx, req, res, { token }) {
   const picks = new Map(ctx.db.app.all('SELECT name, picked, note FROM share_picks WHERE wedding_id=?', w.id).map((p) => [p.name, p]));
   const owner = ctx.db.app.get('SELECT name FROM users WHERE id=?', w.user_id);
   send(res, 200, {
-    title: w.title, photographer: owner?.name || null, delete_at: w.delete_at,
+    title: w.title, photographer: owner?.name || null, delete_at: linkUntil(w), until: linkUntil(w), zip_until: zipUntil(w),
     limit: w.share_limit ?? null, picked: pickedCount(ctx, w.id, g.names), submitted_at: w.share_submitted_at ?? null,
     photos: g.names.map((n) => ({ name: n, picked: !!picks.get(n)?.picked, note: picks.get(n)?.note || '' })),
   });
@@ -183,7 +210,8 @@ function submit(ctx, req, res, { token }) {
   if (w.share_submitted_at) return send(res, 200, { submitted_at: w.share_submitted_at });
   if (!pickedCount(ctx, w.id, galleryExport(ctx, w.id)?.names)) throw new HttpError(400, '먼저 마음에 드는 사진에 하트를 눌러 주세요');
   const at = now();
-  ctx.db.app.run('UPDATE weddings SET share_submitted_at=? WHERE id=?', at, w.id);
+  // 다 고르면 그날부터 14일 뒤 닫힘(이미 그보다 일찍 닫히면 그대로) — 작가가 목록을 옮길 시간
+  ctx.db.app.run('UPDATE weddings SET share_submitted_at=?, share_until=? WHERE id=?', at, minIso(linkUntil(w), isoAfter(D(ctx).after)), w.id);
   send(res, 200, { submitted_at: at });
 }
 
@@ -191,6 +219,7 @@ function zip(ctx, req, res, { token }) {
   const w = unlocked(ctx, req, token);
   const g = galleryExport(ctx, w.id);
   if (!g) throw new HttpError(404, '사진을 준비하고 있어요');
+  if (!zipUntil(w)) throw new HttpError(410, '전체 받기 기간이 지났어요. 사진을 열어 한 장씩 받을 수 있어요');
   streamExport(ctx, res, w, g.job);
 }
 
@@ -200,6 +229,7 @@ export function shareRoutes(router) {
     .add('POST', W, shareCreate)
     .add('PATCH', W, shareLimit)
     .add('POST', `${W}/reopen`, shareReopen)
+    .add('POST', `${W}/extend`, shareExtend)
     .add('DELETE', W, shareDelete)
     .add('POST', '/api/g/:token/unlock', unlock)
     .add('GET', '/api/g/:token', gallery)

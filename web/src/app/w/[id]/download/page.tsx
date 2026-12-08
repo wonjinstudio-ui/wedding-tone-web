@@ -23,7 +23,8 @@ export default function DownloadPage() {
   const qc = useQueryClient();
   const me = useMe();
   const wq = useWedding(id);
-  const zq = useQuery({ queryKey: ["zones", id], queryFn: () => api.zones(id) });
+  const linkOnly = wq.data?.wedding.stage === "link_only";   // 보관 기간이 끝나 원본·결과는 지우고 신랑·신부 링크만 남은 결혼식
+  const zq = useQuery({ queryKey: ["zones", id], queryFn: () => api.zones(id), enabled: !!wq.data && !linkOnly });
   const lq = useQuery({ queryKey: ["looks"], queryFn: api.looks });
   const { look, lookAdj, skin } = useAccountPrefs();
   const spec = lookSpec(look, lookAdj, skin);
@@ -80,6 +81,16 @@ export default function DownloadPage() {
     catch (x) { toast.error(x instanceof ApiError && x.status === 404 ? "결제 연결을 준비하고 있어요" : "결제하지 못했어요"); }
     setBusy(false);
   }
+
+  if (linkOnly) return (
+    <OuterShell active="weddings" width="wide">
+      <div className="pt-8">
+        <h1 className="text-[34px] font-bold leading-tight tracking-[-0.02em]">{w?.title}</h1>
+        <p className="mt-1.5 text-[15px] leading-relaxed text-text-2">보관 기간이 끝나 올린 사진과 다운로드 파일은 지웠어요. 신랑·신부 링크의 사진과 하트·메모만 링크가 닫힐 때까지 남아 있어요.</p>
+      </div>
+      <ShareSection id={id} title={w?.title ?? ""} linkOnly />
+    </OuterShell>
+  );
 
   return (
     <OuterShell active="weddings" width="wide">
@@ -203,7 +214,7 @@ export default function DownloadPage() {
               </>
             )}
           </div>
-          <p className="mt-6 border-t border-line pt-4 text-xs leading-relaxed text-text-3">{COPY.retention}</p>
+          <p className="mt-6 border-t border-line pt-4 text-xs leading-relaxed text-text-3">{COPY.retention} {COPY.retentionLink}</p>
         </aside>
       </div>
 
@@ -239,7 +250,7 @@ function PlanOption({ on, onClick, name, price, desc }: { on: boolean; onClick: 
 }
 
 /** 신랑·신부에게 보내기 + 신랑·신부가 고른 사진(설계 5절): 링크·비밀번호, 고를 장수, 셀렉 완료·다시 열기, 라이트룸으로 넘기기 */
-function ShareSection({ id, title }: { id: string; title: string }) {
+function ShareSection({ id, title, linkOnly }: { id: string; title: string; linkOnly?: boolean }) {
   const qc = useQueryClient();
   const sq = useQuery({ queryKey: ["share", id], queryFn: () => api.share(id),
     // 신랑·신부가 고르는 동안은 15초마다(고른 사진이 금방 보이게), 셀렉이 끝났으면 1분마다
@@ -263,7 +274,7 @@ function ShareSection({ id, title }: { id: string; title: string }) {
   // 목록의 작은 사진: 파일 이름 → 사진 번호(전체 확인과 같은 캐시)
   const hasPicks = !!d && d.picks.length > 0;
   const pq = useQuery({
-    queryKey: ["photos", id], enabled: hasPicks,
+    queryKey: ["photos", id], enabled: hasPicks && !linkOnly,   // 링크만 남은 결혼식은 작업 사진이 지워져 작은 사진 없음
     queryFn: async () => {
       const out: Photo[] = [];
       for (let off = 0; ; off += 1000) {
@@ -297,7 +308,7 @@ function ShareSection({ id, title }: { id: string; title: string }) {
     catch { toast.error("복사하지 못했어요. 직접 선택해 복사해 주세요"); }
   }
   const ask = d.limit != null ? `마음에 드는 사진 ${fmt.n(d.limit)}장에 하트를 누르고, 다 고르면 '다 골랐어요'를 눌러 주세요.` : "마음에 드는 사진에 하트를 눌러 주세요.";
-  const message = s ? `${title} 사진이에요.\n${s.url}\n비밀번호 ${s.pin}\n${fmt.date(d.delete_at)}까지 볼 수 있어요. ${ask} 사진마다 메모도 남길 수 있어요.` : "";
+  const message = s ? `${title} 사진이에요.\n${s.url}\n비밀번호 ${s.pin}\n${d.until ? `${fmt.date(d.until)}까지 볼 수 있어요. ` : ""}${ask} 사진마다 메모도 남길 수 있어요.` : "";
 
   const limitField = (
     <label className="flex items-center gap-2 text-sm">
@@ -319,7 +330,7 @@ function ShareSection({ id, title }: { id: string; title: string }) {
         ) : !s ? (
           <div className="mt-5 space-y-4">
             {limitField}
-            <p className="text-[13px] leading-relaxed text-text-3">신랑·신부가 이 장수까지 하트를 누를 수 있어요. 링크를 만든 뒤에도 셀렉이 끝나기 전에는 바꿀 수 있어요.</p>
+            <p className="text-[13px] leading-relaxed text-text-3">신랑·신부가 이 장수까지 하트를 누를 수 있어요. 링크를 만든 뒤에도 셀렉이 끝나기 전에는 바꿀 수 있어요.<br />링크는 만든 날부터 30일 열려요. 필요하면 30일씩, 오늘부터 최대 90일까지 늘릴 수 있어요.</p>
             <Button className="h-11 rounded-xl px-6 text-[14px]" disabled={busy || !limitOk} onClick={() => run(() => api.createShare(id, limitNum))}>
               {busy ? <Loader2 className="animate-spin" /> : null}링크 만들기 · 사진 {fmt.n(d.photos)}장
             </Button>
@@ -339,8 +350,18 @@ function ShareSection({ id, title }: { id: string; title: string }) {
               <Button variant="ghost" className="h-9 rounded-[10px] text-[13px]" disabled={busy}
                 onClick={async () => { if (await confirmAsk({ title: "새 링크와 비밀번호로 바꿀까요?", body: "지금 링크와 비밀번호는 더 열리지 않아요. 고른 사진과 메모는 그대로예요.", ok: "새 링크로 바꾸기" })) run(() => api.createShare(id)); }}>새 링크로 바꾸기</Button>
               <Button variant="ghost" className="h-9 rounded-[10px] text-[13px]" disabled={busy}
-                onClick={async () => { if (await confirmAsk({ title: "링크를 끌까요?", body: "신랑·신부가 더 열 수 없어요. 고른 사진과 메모는 그대로예요.", ok: "링크 끄기", danger: true })) run(() => api.deleteShare(id)); }}>링크 끄기</Button>
+                onClick={async () => { if (await confirmAsk({ title: "링크를 끌까요?", body: linkOnly ? "보관 기간이 끝난 결혼식이라, 링크를 끄면 링크 사진과 하트·메모도 곧 지워져요. 목록을 먼저 복사해 두세요." : "신랑·신부가 더 열 수 없어요. 고른 사진과 메모는 그대로예요.", ok: "링크 끄기", danger: true })) run(() => api.deleteShare(id)); }}>링크 끄기</Button>
             </div>
+            {d.until && (
+              <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] tnum">
+                <span className={cn(fmt.daysLeft(d.until) <= 3 ? "text-warn-fg" : "text-text-2")}>링크는 {fmt.date(d.until)}까지 열려요 · {fmt.daysLeft(d.until)}일 남음</span>
+                {d.can_extend ? (
+                  <button className="text-text-2 underline underline-offset-4 hover:text-text disabled:opacity-60" disabled={busy}
+                    onClick={() => run(async () => { const r = await api.extendShare(id); toast(`${fmt.date(r.until)}까지 늘렸어요`); })}>30일 늘리기</button>
+                ) : <span className="text-text-3">최대 기간(오늘부터 90일)까지 늘렸어요</span>}
+              </div>
+            )}
+            {!d.zip_until && <p className="mt-1.5 text-[13px] text-text-3">전체 받기(ZIP)는 보관 기간이 끝나 닫혔어요. 신랑·신부는 사진을 한 장씩 받을 수 있어요.</p>}
             <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-line pt-4">
               {d.limit == null && !limitDraft ? (
                 <>
@@ -376,7 +397,7 @@ function ShareSection({ id, title }: { id: string; title: string }) {
                 onClick={async () => { if (await confirmAsk({ title: "셀렉을 다시 열까요?", body: "신랑·신부가 하트와 메모를 다시 바꿀 수 있고, 다 고르면 다시 보내야 해요.", ok: "다시 열기" })) run(() => api.reopenShare(id), "셀렉을 다시 열었어요"); }}>
                 셀렉 다시 열기</button>
             </div>
-            <p className="mt-1 text-[13px] text-text-2">{fmt.date(d.delete_at)}에 지워져요 — 그 전에 목록을 복사해 두세요.</p>
+            <p className="mt-1 text-[13px] text-text-2">{fmt.date(d.until && d.until > d.delete_at ? d.until : d.delete_at)}에 하트·메모도 지워져요 — 그 전에 목록을 복사해 두세요.</p>
           </div>
         ) : s ? (
           <p className="mt-3 flex items-center gap-2 text-sm text-text-2 tnum">
@@ -408,10 +429,12 @@ function ShareSection({ id, title }: { id: string; title: string }) {
               const pid = idOf.get(p.name);
               return (
                 <li key={p.name} className="flex items-start gap-3 px-3 py-2.5 text-sm">
-                  <span className="h-10 w-14 shrink-0 overflow-hidden rounded bg-raised">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    {pid != null && <img src={renderUrl(id, pid, { mode: "learn", edge: 160 })} alt="" className="size-full object-cover" loading="lazy" />}
-                  </span>
+                  {!linkOnly && (
+                    <span className="h-10 w-14 shrink-0 overflow-hidden rounded bg-raised">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      {pid != null && <img src={renderUrl(id, pid, { mode: "learn", edge: 160 })} alt="" className="size-full object-cover" loading="lazy" />}
+                    </span>
+                  )}
                   <Heart className={cn("mt-0.5 size-4 shrink-0", p.picked ? "fill-current text-text" : "text-text-3")} aria-label={p.picked ? "하트" : "하트 없음"} />
                   <span className="w-32 shrink-0 truncate font-medium tnum">{p.name}</span>
                   <span className="min-w-0 flex-1 whitespace-pre-wrap break-words text-text-2">{p.note || "—"}</span>

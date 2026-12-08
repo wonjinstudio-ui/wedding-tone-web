@@ -9,11 +9,10 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Gift } from "lucide-react";
 import { cn } from "cn";
-import { StageLine } from "@/components/app/bits";
+import { BrandImg, StageLine } from "@/components/app/bits";
 import { OuterShell } from "@/components/app/outer-shell";
 import { api, ApiError, COPY, fmt, renderUrl, type Wedding } from "@/lib/api";
 import { stagePath, useMe } from "@/lib/hooks";
-import { FrameStack } from "@/components/app/art";
 
 export default function Home() {
   const router = useRouter();
@@ -87,7 +86,7 @@ export default function Home() {
               <Link href="/guide" className="text-[14px] text-text-2 underline underline-offset-4 hover:text-text">사용 설명서 먼저 보기</Link>
             </div>
           </div>
-          <FrameStack className="mx-auto hidden max-w-[280px] md:block" />
+          <BrandImg name="empty-first.jpg" alt="" className="mx-auto hidden aspect-[4/3] w-full max-w-[280px] rounded-[14px] md:block" />
         </div>
       ) : (
         <ul className="mt-7 overflow-hidden rounded-[18px] bg-panel shadow-card">{weddings.map((w) => <Row key={w.id} w={w} />)}</ul>
@@ -116,11 +115,12 @@ export default function Home() {
 
 const ACTION: Record<Wedding["stage"], [string, boolean] | null> = {
   uploading: ["이어서 올리기", false], analyzing: ["진행 보기", false], analyze_failed: ["다시 시도", false], editing: ["이어서 하기", true],
-  learning: ["이어서 하기", true], exporting: ["진행 보기", false], exported: ["다운로드", true], deleting: null,
+  learning: ["이어서 하기", true], exporting: ["진행 보기", false], exported: ["다운로드", true], link_only: ["신랑·신부 링크", false], deleting: null,
 };
 
 function Row({ w }: { w: Wedding }) {
-  const days = fmt.daysLeft(w.delete_at);
+  const linkOnly = w.stage === "link_only";
+  const days = fmt.daysLeft(linkOnly && w.share_until ? w.share_until : w.delete_at);
   const running = w.job && ["queued", "running"].includes(w.job.state);
   const action = ACTION[w.stage];
   const n = w.progress?.photos ?? w.uploaded;
@@ -139,7 +139,7 @@ function Row({ w }: { w: Wedding }) {
         </span>
         <span className="col-span-2 min-w-0 sm:col-span-1">
           <StageLine w={running ? w : { ...w, job: null }} />
-          <span className={cn("mt-1 block text-[12px] tnum", days <= 3 ? "text-warn-fg" : "text-text-3")}>{sub}{days}일 뒤 지워져요</span>
+          <span className={cn("mt-1 block text-[12px] tnum", days <= 3 ? "text-warn-fg" : "text-text-3")}>{sub}{linkOnly ? `링크 ${days}일 뒤 닫혀요` : `${days}일 뒤 지워져요`}</span>
         </span>
         {action && (
           <span className={cn("col-span-2 inline-flex h-9 items-center justify-center rounded-[10px] px-4 text-[14px] font-medium sm:col-span-1 sm:justify-self-end",
@@ -152,7 +152,7 @@ function Row({ w }: { w: Wedding }) {
 
 /** 줄 앞 사진 3장: 장면별 기준 사진(분석이 끝난 뒤). 그 전에는 빈 칸 */
 function Cover({ w }: { w: Wedding }) {
-  const ready = !["uploading", "analyzing", "analyze_failed", "deleting"].includes(w.stage);
+  const ready = !["uploading", "analyzing", "analyze_failed", "link_only", "deleting"].includes(w.stage);
   const zq = useQuery({ queryKey: ["zones", w.id], queryFn: () => api.zones(w.id), enabled: ready, staleTime: 5 * 60_000, retry: false });
   const refs = (zq.data ?? []).slice(0, 3).map((z) => z.ref);
   return (
