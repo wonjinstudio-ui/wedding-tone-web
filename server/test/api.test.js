@@ -127,6 +127,39 @@ test('결혼식 만들기·남의 결혼식 못 봄·업로드 검사', async ()
   assert.equal(r.body.wedding.uploaded, 1);
 });
 
+// 최소 EXIF JPG: FFD8 + APP1(Exif\0\0 + 리틀 엔디언 TIFF) — IFD0에 0x8769 → ExifIFD에 ISO·초점·조리개·노출
+function exifJpg({ iso, focal, fnumber, exposure }) {
+  const t = Buffer.alloc(8 + 2 + 12 + 4 + 2 + 12 * 4 + 4 + 8 * 3);
+  t.write('II', 0); t.writeUInt16LE(42, 2); t.writeUInt32LE(8, 4);
+  t.writeUInt16LE(1, 8);                                              // IFD0: 1개
+  t.writeUInt16LE(0x8769, 10); t.writeUInt16LE(4, 12); t.writeUInt32LE(1, 14); t.writeUInt32LE(26, 18);
+  t.writeUInt32LE(0, 22);
+  let o = 26; t.writeUInt16LE(4, o); o += 2;                           // ExifIFD: 4개
+  const data = o + 12 * 4 + 4;
+  const ent = (tag, type, val) => { t.writeUInt16LE(tag, o); t.writeUInt16LE(type, o + 2); t.writeUInt32LE(1, o + 4); t.writeUInt32LE(val, o + 8); o += 12; };
+  const rat = (i, [n, d]) => { t.writeUInt32LE(n, data + i * 8); t.writeUInt32LE(d, data + i * 8 + 4); return data + i * 8; };
+  ent(0x829a, 5, rat(0, exposure)); ent(0x829d, 5, rat(1, fnumber)); ent(0x8827, 3, iso); ent(0x920a, 5, rat(2, focal));
+  t.writeUInt32LE(0, o);
+  const body = Buffer.concat([Buffer.from('Exif\0\0', 'binary'), t]);
+  const len = Buffer.alloc(2); len.writeUInt16BE(body.length + 2);
+  return Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe1]), len, body, Buffer.from([0xff, 0xd9])]);
+}
+
+test('촬영 정보(EXIF): 올린 JPG에서 ISO·초점거리·조리개·셔터', async () => {
+  const w = (await call('POST', '/api/weddings', { token: A, json: { title: 'EXIF' } })).body.wedding.id;
+  await call('POST', `/api/weddings/${w}/uploads`, { token: A, json: { files: [{ name: 'IMG_1.jpg', size: 200 }, { name: 'plain.jpg', size: jpg.length }] } });
+  assert.equal((await call('PUT', `/api/weddings/${w}/files/IMG_1.jpg`, { token: A, raw: exifJpg({ iso: 1600, focal: [35, 1], fnumber: [2, 1], exposure: [1, 160] }) })).status, 200);
+  assert.equal((await call('PUT', `/api/weddings/${w}/files/plain.jpg`, { token: A, raw: jpg })).status, 200);
+  let r = await call('GET', `/api/weddings/${w}/exif/IMG_1.jpg`, { token: A });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body, { iso: 1600, focal: 35, fnumber: 2, shutter: '1/160' });
+  r = await call('GET', `/api/weddings/${w}/exif/plain.jpg`, { token: A });
+  assert.equal(r.status, 200); assert.deepEqual(r.body, {});
+  assert.equal((await call('GET', `/api/weddings/${w}/exif/%2e%2e%2fx.jpg`, { token: A })).status, 404);
+  assert.equal((await call('GET', `/api/weddings/${w}/exif/none.jpg`, { token: A })).status, 404);
+  assert.equal((await call('GET', `/api/weddings/${w}/exif/IMG_1.jpg`, { token: B })).status, 404);
+});
+
 test('작업 흐름: 분석 → 보정 화면 중계 → 학습 → 체험으로 내보내기 → 다운로드', async () => {
   assert.equal((await call('POST', `/api/weddings/${wid}/learn`, { token: A })).status, 409);         // 분석 전
   let r = await call('POST', `/api/weddings/${wid}/analyze`, { token: A });
@@ -298,6 +331,120 @@ test('신랑·신부 링크: PIN → 사진 보기·받기·하트·메모 → �
   assert.equal((await call('GET', `/api/weddings/${w}/share`, { token: A })).body.share, null);
   await call('DELETE', `/api/weddings/${w}`, { token: A });
   assert.equal(app.ctx.db.app.get('SELECT COUNT(*) AS n FROM share_picks WHERE wedding_id=?', w).n, 0);
+});
+
+// 2026-12-08 셀렉: 갤러리(IMG_1~3)가 있는 결혼식 하나 만들기
+async function galleryWedding(title, names = ['IMG_1.jpg', 'IMG_2.jpg', 'IMG_3.jpg']) {
+  const w = (await call('POST', '/api/weddings', { token: A, json: { title } })).body.wedding.id;
+  await call('PUT', `/api/weddings/${w}/files/a.jpg`, { token: A, raw: jpg });
+  finishJob((await call('POST', `/api/weddings/${w}/analyze`, { token: A })).body.job, {});
+  await call('POST', `/api/weddings/${w}/learn`, { token: A });
+  await call('POST', `/api/weddings/${w}/pay/dev`, { token: A });
+  const ex = await galleryExportJob(w, names);
+  return { w, ex };
+}
+async function galleryExportJob(w, names) {
+  const ex = (await call('POST', `/api/weddings/${w}/export`, { token: A, json: {} })).body.job;
+  const prefix = `results/${w}/${ex}/`;
+  for (const d of ['full', 'thumbs']) {
+    fs.mkdirSync(path.join(tmp, 'storage', prefix, d), { recursive: true });
+    for (const n of names) fs.writeFileSync(path.join(tmp, 'storage', prefix, d, n), `${d}-${n}`);
+  }
+  finishJob(ex, { key: `results/${w}/${ex}.zip`, photos: names.length, gallery: { prefix, names } });
+  return ex;
+}
+async function openLink(w, body) {
+  const r = await call('POST', `/api/weddings/${w}/share`, { token: A, json: body });
+  const token = r.body.share.url.split('/g/')[1];
+  const ck = (await call('POST', `/api/g/${token}/unlock`, { json: { pin: r.body.share.pin } })).headers.get('set-cookie');
+  return { token, C: { Cookie: ck.split(';')[0] } };
+}
+
+test('셀렉: 장수 제한 → 다 골랐어요 → 잠김 → 다시 열기', async () => {
+  const { w } = await galleryWedding('셀렉 결혼식');
+  const { token, C } = await openLink(w, { limit: 2 });
+  const heart = (n, picked = true) => call('PUT', `/api/g/${token}/picks/${n}`, { headers: C, json: { picked } });
+  let r = await call('GET', `/api/weddings/${w}/share`, { token: A });
+  assert.equal(r.body.limit, 2); assert.equal(r.body.submitted_at, null); assert.equal(r.body.picked, 0);
+  r = await call('GET', `/api/g/${token}`, { headers: C });
+  assert.equal(r.body.limit, 2); assert.equal(r.body.picked, 0); assert.equal(r.body.submitted_at, null);
+  assert.equal((await heart('IMG_1.jpg')).status, 200);
+  assert.equal((await heart('IMG_2.jpg')).status, 200);
+  r = await heart('IMG_3.jpg');
+  assert.equal(r.status, 409); assert.equal(r.body.error, '2장까지 고를 수 있어요. 다른 사진의 하트를 빼고 골라 주세요');
+  assert.equal((await call('PUT', `/api/g/${token}/picks/IMG_3.jpg`, { headers: C, json: { note: '배경 어두워요' } })).status, 200);   // 메모만은 장수 검사 안 함
+  // 고를 장수 바꾸기
+  r = await call('PATCH', `/api/weddings/${w}/share`, { token: A, json: { limit: 1 } });
+  assert.equal(r.status, 409); assert.equal(r.body.error, '이미 2장을 골랐어요');
+  r = await call('PATCH', `/api/weddings/${w}/share`, { token: A, json: { limit: 4 } });
+  assert.equal(r.status, 400); assert.equal(r.body.error, '링크에 있는 사진은 3장이에요');
+  assert.equal((await call('PATCH', `/api/weddings/${w}/share`, { token: A, json: { limit: 0 } })).status, 400);
+  assert.equal((await call('PATCH', `/api/weddings/${w}/share`, { token: A, json: { limit: 2.5 } })).status, 400);
+  assert.equal((await call('PATCH', `/api/weddings/${w}/share`, { token: B, json: { limit: 3 } })).status, 404);
+  assert.equal((await call('PATCH', `/api/weddings/${w}/share`, { token: A, json: { limit: 3 } })).status, 200);
+  // 하트 0장이면 보낼 수 없음
+  const other = await galleryWedding('하트 없는 결혼식');
+  const o = await openLink(other.w);
+  r = await call('POST', `/api/g/${o.token}/submit`, { headers: o.C });
+  assert.equal(r.status, 400); assert.equal(r.body.error, '먼저 마음에 드는 사진에 하트를 눌러 주세요');
+  assert.equal((await call('GET', `/api/weddings/${other.w}/share`, { token: A })).body.limit, 3);     // 새 링크 기본 30장, 사진이 더 적으면 사진 수까지
+  // 다 골랐어요 → 잠김
+  assert.equal((await call('POST', `/api/g/${token}/submit`)).status, 401);                            // PIN 전
+  assert.equal((await call('POST', `/api/g/${token}/submit`, { headers: C })).status, 200);
+  const sent = (await call('GET', `/api/g/${token}`, { headers: C })).body.submitted_at;
+  assert.ok(sent);
+  assert.equal((await call('POST', `/api/g/${token}/submit`, { headers: C })).status, 200);             // 두 번 눌러도 그대로
+  assert.equal((await call('GET', `/api/g/${token}`, { headers: C })).body.submitted_at, sent);
+  r = await heart('IMG_1.jpg', false);
+  assert.equal(r.status, 409); assert.equal(r.body.error, '작가님께 이미 보냈어요. 바꾸려면 작가님께 말씀해 주세요');
+  assert.equal((await call('PUT', `/api/g/${token}/picks/IMG_1.jpg`, { headers: C, json: { note: 'x' } })).status, 409);
+  r = await call('PATCH', `/api/weddings/${w}/share`, { token: A, json: { limit: 3 } });
+  assert.equal(r.status, 409); assert.equal(r.body.error, '셀렉이 끝난 뒤에는 바꿀 수 없어요. 셀렉 다시 열기를 먼저 눌러 주세요');
+  // 목록에 셀렉 완료
+  r = await call('GET', '/api/weddings', { token: A });
+  const row = r.body.weddings.find((x) => x.id === w);
+  assert.equal(row.share_submitted_at, sent); assert.equal(row.share_picked, 2);
+  assert.equal(r.body.weddings.find((x) => x.id === other.w).share_submitted_at, null);
+  // 새 링크로 바꿔도 장수·보낸 기록은 그대로
+  const again = await openLink(w);
+  r = await call('GET', `/api/weddings/${w}/share`, { token: A });
+  assert.equal(r.body.limit, 3); assert.equal(r.body.submitted_at, sent); assert.equal(r.body.picked, 2);
+  // 다시 열기 → 다시 고를 수 있음
+  assert.equal((await call('POST', `/api/weddings/${w}/share/reopen`, { token: B })).status, 404);
+  assert.equal((await call('POST', `/api/weddings/${w}/share/reopen`, { token: A })).status, 200);
+  assert.equal((await call('GET', `/api/weddings/${w}/share`, { token: A })).body.submitted_at, null);
+  assert.equal((await call('PUT', `/api/g/${again.token}/picks/IMG_1.jpg`, { headers: again.C, json: { picked: false } })).status, 200);
+  // 결혼식을 지우면 장수·보낸 기록도 지움
+  await call('DELETE', `/api/weddings/${w}`, { token: A });
+  const db = app.ctx.db.app.get('SELECT share_limit, share_submitted_at FROM weddings WHERE id=?', w);
+  assert.equal(db.share_limit, null); assert.equal(db.share_submitted_at, null);
+});
+
+test('셀렉: limit 없는 옛 링크는 제한 없음', async () => {
+  const { w } = await galleryWedding('옛 링크 결혼식');
+  const { token, C } = await openLink(w, { limit: 1 });
+  app.ctx.db.app.run('UPDATE weddings SET share_limit=NULL WHERE id=?', w);
+  for (const n of ['IMG_1.jpg', 'IMG_2.jpg', 'IMG_3.jpg']) {
+    assert.equal((await call('PUT', `/api/g/${token}/picks/${n}`, { headers: C, json: { picked: true } })).status, 200);
+  }
+  const r = await call('GET', `/api/g/${token}`, { headers: C });
+  assert.equal(r.body.limit, null); assert.equal(r.body.picked, 3);
+});
+
+test('셀렉: 갤러리에서 빠진 사진의 하트는 세지 않음', async () => {
+  const { w, ex } = await galleryWedding('다시 내보낸 결혼식');
+  const { token, C } = await openLink(w, { limit: 3 });
+  for (const n of ['IMG_1.jpg', 'IMG_3.jpg']) await call('PUT', `/api/g/${token}/picks/${n}`, { headers: C, json: { picked: true } });
+  app.ctx.db.jobs.run("UPDATE jobs SET created_at='2000-01-01T00:00:00+00:00' WHERE id=?", ex);   // 앞의 내보내기를 더 오래된 것으로
+  await galleryExportJob(w, ['IMG_1.jpg', 'IMG_2.jpg']);
+  let r = await call('GET', `/api/weddings/${w}/share`, { token: A });
+  assert.equal(r.body.picked, 1);
+  assert.deepEqual(r.body.picks.map((p) => p.name), ['IMG_1.jpg']);
+  r = await call('GET', `/api/g/${token}`, { headers: C });
+  assert.equal(r.body.picked, 1);
+  // 갤러리에 없는 사진 하트가 장수를 막지 않음: 2장 더 고를 수 있음
+  assert.equal((await call('PUT', `/api/g/${token}/picks/IMG_2.jpg`, { headers: C, json: { picked: true } })).status, 200);
+  assert.equal(app.ctx.db.app.get("SELECT picked FROM share_picks WHERE wedding_id=? AND name='IMG_3.jpg'", w).picked, 1);   // 기록은 남음
 });
 
 test('가입 전 체험: 쿠키 하나로 올리기(최대 장수) → 분석 → 구역 기준 자동 → 전후 그림 → 1시간 뒤 삭제', async () => {

@@ -1,5 +1,6 @@
 // 결혼식: 만들기·목록·업로드·작업(분석·학습·내보내기)·다운로드·삭제, 엔진 API 중계, 체험/결제 확인, 14일 자동 삭제.
 import fs from 'node:fs';
+import { readExif } from './exif.js';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { pipeline } from 'node:stream/promises';
@@ -9,6 +10,23 @@ import { newId, now, isoAfter, submitJob, jobView, activeJob, lastJob } from './
 
 export const NAME = /^[A-Za-z0-9가-힣._ ()\-]{1,120}\.(jpe?g)$/i;
 const subActive = (u) => !!u.sub_until && u.sub_until > now();
+
+/** 갤러리 파일(작은 그림·원본)이 있는 마지막 내보내기. 워커가 결과에 {gallery: {prefix, names}}를 남김 */
+export function galleryExport(ctx, wid) {
+  const rows = ctx.db.jobs.all("SELECT * FROM jobs WHERE wedding_id=? AND kind='export' AND state='done' ORDER BY created_at DESC LIMIT 10", wid);
+  for (const j of rows) {
+    const r = JSON.parse(j.result || '{}');
+    if (r.gallery && Array.isArray(r.gallery.names) && r.gallery.names.length) return { job: j, prefix: r.gallery.prefix, names: r.gallery.names };
+  }
+  return null;
+}
+
+/** 신랑·신부 하트 수 — 지금 갤러리에 있는 사진만 셈(다운로드 파일을 다시 만들어 빠진 사진의 하트는 기록만 남고 세지 않음) */
+export function pickedCount(ctx, wid, names) {
+  if (!names) return 0;
+  const set = new Set(names);
+  return ctx.db.app.all('SELECT name FROM share_picks WHERE wedding_id=? AND picked=1', wid).filter((p) => set.has(p.name)).length;
+}
 
 export function wedding(ctx, user, id) {
   const w = ctx.db.app.get('SELECT * FROM weddings WHERE id=? AND user_id=? AND deleted_at IS NULL', id, user.id);
@@ -32,7 +50,9 @@ function stage(ctx, w) {
 
 function view(ctx, w) {
   return { id: w.id, title: w.title, paid: !!w.paid, paid_via: w.paid_via, created_at: w.created_at, delete_at: w.delete_at,
-    uploaded: ctx.storage.kind === 'local' ? ctx.storage.count(`uploads/${w.id}`) : null, planned: w.planned ?? null, ...stage(ctx, w) };
+    uploaded: ctx.storage.kind === 'local' ? ctx.storage.count(`uploads/${w.id}`) : null, planned: w.planned ?? null,
+    share_submitted_at: w.share_submitted_at ?? null,
+    ...(w.share_submitted_at ? { share_picked: pickedCount(ctx, w.id, galleryExport(ctx, w.id)?.names) } : {}), ...stage(ctx, w) };
 }
 
 // ---------- 결혼식 ----------
@@ -69,7 +89,7 @@ async function detail(ctx, req, res, { id }) {
 // 결혼식 삭제 표시 + 신랑·신부 링크와 그들이 남긴 고르기·메모도 지움(사진과 함께 사라져야 할 개인 정보)
 function forget(ctx, wid) {
   ctx.db.app.tx(() => {
-    ctx.db.app.run('UPDATE weddings SET deleted_at=?, share_token=NULL, share_key=NULL, share_pin=NULL WHERE id=?', now(), wid);
+    ctx.db.app.run('UPDATE weddings SET deleted_at=?, share_token=NULL, share_key=NULL, share_pin=NULL, share_limit=NULL, share_submitted_at=NULL WHERE id=?', now(), wid);
     ctx.db.app.run('DELETE FROM share_picks WHERE wedding_id=?', wid);
   });
 }
@@ -166,7 +186,7 @@ export async function saveJpg(ctx, req, key) {
 // ---------- 작업 ----------
 function needIdle(ctx, w) {
   const a = activeJob(ctx.db, w.id);
-  if (a) throw new HttpError(409, `지금 ${{ prepare: '분석', learn: '학습', export: '내보내기', delete: '삭제' }[a.kind] || a.kind} 중이에요`, { job: jobView(a) });
+  if (a) throw new HttpError(409, `지금 ${{ prepare: '사진 분석하는', learn: '나머지 사진에 적용하는', export: '다운로드 파일 만드는', delete: '지우는' }[a.kind] || a.kind} 중이에요`, { job: jobView(a) });
 }
 
 function needPrepared(ctx, w) {
@@ -211,10 +231,10 @@ async function exportJob(ctx, req, res, { id }) {
   needPrepared(ctx, w);
   // 학습 전에는 엔진이 내보내기를 거절함 → 체험·결제를 쓰기 전에 먼저 막음(2026-11-23: 실패한 작업에 체험이 소진되던 문제)
   const learned = lastJob(ctx.db, w.id, 'learn');
-  if (!learned || learned.state !== 'done') throw new HttpError(409, '손보정 학습이 끝난 뒤에 내보낼 수 있어요');
+  if (!learned || learned.state !== 'done') throw new HttpError(409, '나머지 사진에 적용한 뒤에 다운로드 파일을 만들 수 있어요');
   // 학습 뒤에 기준 컷을 다시 고치면 엔진이 옮긴 값을 지움 → 작업 기록만 보면 '학습 완료'라 내보내기가 실패하던 문제(2026-11-23)
   const st = await engine(ctx, 'GET', `/v1/weddings/${w.id}/status`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-  if (st && st.learned === false) throw new HttpError(409, "기준 컷을 고친 뒤에는 다시 옮겨야 해요. 손보정 화면에서 '나머지 사진에 옮기기'를 눌러 주세요", { need: 'learn' });
+  if (st && st.learned === false) throw new HttpError(409, "기준 사진을 고친 뒤에는 다시 적용해야 해요. 직접 맞추기 화면에서 '나머지 사진에 적용'을 눌러 주세요", { need: 'learn' });
   const look = b.look ?? null;
   if (look !== null && typeof look !== 'string' && typeof look !== 'object') throw new HttpError(400, 'look은 필터 이름이나 필터 JSON');
   // 다운로드 권한: 이미 결제/체험 사용 → 통과, 월 무제한 기간이면 이 결혼식을 무제한으로, 체험이 남았으면 이 결혼식에 사용,
@@ -398,6 +418,20 @@ async function looks(ctx, req, res, params) {
   await relay(res, await engine(ctx, req.method, `${p}?${q}`, body, ct));
 }
 
+// 촬영 정보(작업 화면 히스토그램 아래). 로컬 저장소만 — 운영(R2)에선 404, 화면은 그 줄을 숨김
+async function exif(ctx, req, res, { id, name }) {
+  const u = requireUser(ctx, req);
+  const w = wedding(ctx, u, id);
+  if (ctx.storage.kind !== 'local' || !NAME.test(name) || name.includes('/') || name.includes('..')) throw new HttpError(404, '없는 사진이에요');
+  const file = ctx.storage.path(`uploads/${w.id}/${name}`);
+  let head;
+  try {
+    const fd = fs.openSync(file, 'r');
+    try { head = Buffer.alloc(128 * 1024); head = head.subarray(0, fs.readSync(fd, head, 0, head.length, 0)); } finally { fs.closeSync(fd); }
+  } catch { throw new HttpError(404, '없는 사진이에요'); }
+  send(res, 200, readExif(head) ?? {}, { 'Cache-Control': 'private, max-age=3600' });
+}
+
 // ---------- 14일 자동 삭제 ----------
 export function sweepExpired(ctx) {
   const rows = ctx.db.app.all('SELECT id FROM weddings WHERE deleted_at IS NULL AND delete_at < ?', now());
@@ -424,6 +458,7 @@ export function weddingRoutes(router) {
     .add('GET', `${W}/jobs/:jobId`, jobGet)
     .add('POST', `${W}/jobs/:jobId/cancel`, jobCancel)
     .add('GET', `${W}/download/:jobId`, download)
+    .add('GET', `${W}/exif/:name`, exif)
     .add('POST', `${W}/pay/dev`, devPay)
     // 엔진 API 중계(보정 화면)
     .add('GET', `${W}/zones`, proxy())

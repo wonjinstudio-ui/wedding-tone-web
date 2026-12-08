@@ -1,13 +1,15 @@
 // 신랑·신부 링크(2026-12-08, 배울 점 4: 납품 갤러리).
 // 작가가 링크와 숫자 4자리 PIN을 보내면, 신랑·신부는 로그인 없이 사진을 보고(작은 그림·원본), 전체 ZIP을 받고,
-// 마음에 드는 사진에 하트를 누르고 메모를 남김 → 작가 다운로드 화면에 '정밀 보정 요청' 목록으로 보임.
+// 마음에 드는 사진에 하트를 누르고 메모를 남김 → 작가 다운로드 화면에 '신랑·신부가 고른 사진' 목록으로 보임.
+// 셀렉(2026-12-08 개편): 작가가 고를 장수를 정하고(기본 30), 신랑·신부가 '다 골랐어요'를 누르면 하트·메모가 잠김.
+// 작가가 '셀렉 다시 열기'를 누르면 다시 고를 수 있음. 장수를 셀 때는 지금 갤러리에 있는 사진만 셈.
 // 사진·고르기·메모는 결혼식 보관 기간(14일)이 지나면 결혼식과 함께 지워짐.
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { HttpError, send, readJson, parseCookies, cookie, rateLimiter } from './http.js';
 import { requireUser, clientIp } from './auth.js';
 import { newId, now } from './db.js';
-import { wedding, streamExport, NAME } from './weddings.js';
+import { wedding, streamExport, NAME, galleryExport, pickedCount } from './weddings.js';
 
 const COOKIE = 'ws_g';
 const TOKEN = /^g[a-z2-7]{20}$/;
@@ -16,22 +18,27 @@ const pinLimitLink = rateLimiter(60, 60 * 60_000);   // 링크 하나에 1시간
 
 const same = (a, b) => typeof a === 'string' && typeof b === 'string' && a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
-/** 갤러리 파일(작은 그림·원본)이 있는 마지막 내보내기. 워커가 결과에 {gallery: {prefix, names}}를 남김 */
-function galleryExport(ctx, wid) {
-  const rows = ctx.db.jobs.all("SELECT * FROM jobs WHERE wedding_id=? AND kind='export' AND state='done' ORDER BY created_at DESC LIMIT 10", wid);
-  for (const j of rows) {
-    const r = JSON.parse(j.result || '{}');
-    if (r.gallery && Array.isArray(r.gallery.names) && r.gallery.names.length) return { job: j, prefix: r.gallery.prefix, names: r.gallery.names };
-  }
-  return null;
-}
-
 const shareUrl = (ctx, token) => `${ctx.cfg.webOrigin}/g/${token}`;
 
-function picksOf(ctx, wid) {
+const MAX_LIMIT = 500;
+const DEFAULT_LIMIT = 30;
+
+/** 하트·메모 목록 — 지금 갤러리에 있는 사진만 */
+function picksOf(ctx, wid, names) {
+  const set = new Set(names || []);
   return ctx.db.app.all("SELECT name, picked, note, updated_at FROM share_picks WHERE wedding_id=? AND (picked=1 OR (note IS NOT NULL AND note != '')) ORDER BY name", wid)
-    .map((p) => ({ name: p.name, picked: !!p.picked, note: p.note || '', updated_at: p.updated_at }));
+    .filter((p) => set.has(p.name)).map((p) => ({ name: p.name, picked: !!p.picked, note: p.note || '', updated_at: p.updated_at }));
 }
+
+/** 고를 장수 검사: 1~500 정수, 링크 사진 수 이하, 지금 하트 수 이상 */
+function checkLimit(ctx, w, g, limit) {
+  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT) throw new HttpError(400, `고를 장수는 1~${MAX_LIMIT}장 사이로 정해 주세요`);
+  const total = g ? g.names.length : 0;
+  if (limit > total) throw new HttpError(400, `링크에 있는 사진은 ${total.toLocaleString('ko-KR')}장이에요`);
+  const n = pickedCount(ctx, w.id, g?.names);
+  if (limit < n) throw new HttpError(409, `이미 ${n.toLocaleString('ko-KR')}장을 골랐어요`);
+}
+const LOCKED_LIMIT = '셀렉이 끝난 뒤에는 바꿀 수 없어요. 셀렉 다시 열기를 먼저 눌러 주세요';
 
 // ---------- 작가 ----------
 function shareGet(ctx, req, res, { id }) {
@@ -40,21 +47,53 @@ function shareGet(ctx, req, res, { id }) {
   const g = galleryExport(ctx, w.id);
   send(res, 200, {
     share: w.share_token ? { url: shareUrl(ctx, w.share_token), pin: w.share_pin, created_at: w.share_created_at } : null,
-    ready: !!g && !!w.paid, photos: g ? g.names.length : 0, delete_at: w.delete_at, picks: picksOf(ctx, w.id),
+    ready: !!g && !!w.paid, photos: g ? g.names.length : 0, delete_at: w.delete_at, picks: picksOf(ctx, w.id, g?.names),
+    limit: w.share_limit ?? null, submitted_at: w.share_submitted_at ?? null, picked: pickedCount(ctx, w.id, g?.names),
   });
 }
 
-// 링크 만들기(이미 있으면 새 주소·새 PIN으로 바꿈 — 예전 링크와 PIN은 막힘. 고르기·메모는 그대로)
-function shareCreate(ctx, req, res, { id }) {
+// 링크 만들기(이미 있으면 새 주소·새 PIN으로 바꿈 — 예전 링크와 PIN은 막힘. 고르기·메모·고를 장수·보낸 기록은 그대로)
+// 본문 {limit?}: 처음 만들 때 없으면 30장. 다시 만들 때 없으면 지금 값 그대로
+async function shareCreate(ctx, req, res, { id }) {
   const u = requireUser(ctx, req);
   const w = wedding(ctx, u, id);
+  const b = (req.headers['content-type'] || '').startsWith('application/json') ? await readJson(req) : {};
   if (!w.paid) throw new HttpError(402, '다운로드할 수 있게 된 뒤에 링크를 만들 수 있어요');
-  if (!galleryExport(ctx, w.id)) throw new HttpError(409, '먼저 보정한 사진을 내보내 주세요. 내보내기가 끝나면 링크를 만들 수 있어요');
+  const g = galleryExport(ctx, w.id);
+  if (!g) throw new HttpError(409, '먼저 다운로드 파일을 만들어 주세요. 다 만들어지면 링크를 만들 수 있어요');
+  let limit = w.share_token || w.share_limit != null ? w.share_limit : DEFAULT_LIMIT;
+  if (b.limit != null && b.limit !== limit) {
+    if (w.share_submitted_at) throw new HttpError(409, LOCKED_LIMIT);
+    checkLimit(ctx, w, g, b.limit);
+    limit = b.limit;
+  }
+  // 처음 만들 때 사진이 30장보다 적으면 사진 수까지만
+  if (!w.share_token && w.share_limit == null && b.limit == null) limit = Math.min(limit, g.names.length);
   const token = 'g' + (newId('') + newId('')).slice(0, 20);   // 100비트
   const pin = String(crypto.randomInt(0, 10000)).padStart(4, '0');
   const key = crypto.randomBytes(24).toString('base64url');
-  ctx.db.app.run('UPDATE weddings SET share_token=?, share_pin=?, share_key=?, share_created_at=? WHERE id=?', token, pin, key, now(), w.id);
-  send(res, 201, { share: { url: shareUrl(ctx, token), pin, created_at: now() } });
+  ctx.db.app.run('UPDATE weddings SET share_token=?, share_pin=?, share_key=?, share_created_at=?, share_limit=? WHERE id=?', token, pin, key, now(), limit, w.id);
+  send(res, 201, { share: { url: shareUrl(ctx, token), pin, created_at: now() }, limit });
+}
+
+// 고를 장수 바꾸기(셀렉이 끝나기 전에만)
+async function shareLimit(ctx, req, res, { id }) {
+  const u = requireUser(ctx, req);
+  const w = wedding(ctx, u, id);
+  const b = await readJson(req);
+  if (!w.share_token) throw new HttpError(404, '먼저 링크를 만들어 주세요');
+  if (w.share_submitted_at) throw new HttpError(409, LOCKED_LIMIT);
+  checkLimit(ctx, w, galleryExport(ctx, w.id), b.limit);
+  ctx.db.app.run('UPDATE weddings SET share_limit=? WHERE id=?', b.limit, w.id);
+  send(res, 200, { limit: b.limit });
+}
+
+// 셀렉 다시 열기: 신랑·신부가 다시 하트·메모를 바꿀 수 있게
+function shareReopen(ctx, req, res, { id }) {
+  const u = requireUser(ctx, req);
+  const w = wedding(ctx, u, id);
+  ctx.db.app.run('UPDATE weddings SET share_submitted_at=NULL WHERE id=?', w.id);
+  send(res, 200, { ok: true });
 }
 
 function shareDelete(ctx, req, res, { id }) {
@@ -74,7 +113,7 @@ function byToken(ctx, token) {
 
 function unlocked(ctx, req, token) {
   const w = byToken(ctx, token);
-  if (!same(parseCookies(req)[COOKIE], w.share_key)) throw new HttpError(401, 'PIN을 입력해 주세요', { need: 'pin' });
+  if (!same(parseCookies(req)[COOKIE], w.share_key)) throw new HttpError(401, '비밀번호 4자리를 입력해 주세요', { need: 'pin' });
   return w;
 }
 
@@ -83,7 +122,7 @@ async function unlock(ctx, req, res, { token }) {
   pinLimitIp(`g:${token}:${clientIp(ctx, req)}`);
   pinLimitLink(`g:${token}`);
   const b = await readJson(req);
-  if (!same(String(b.pin ?? '').trim(), w.share_pin)) throw new HttpError(401, 'PIN이 맞지 않아요');
+  if (!same(String(b.pin ?? '').trim(), w.share_pin)) throw new HttpError(401, '비밀번호가 맞지 않아요');
   const maxAge = Math.max(60, Math.floor((Date.parse(w.delete_at) - Date.now()) / 1000));
   res.setHeader('Set-Cookie', cookie(COOKIE, w.share_key, { maxAge, secure: ctx.cfg.prod, path: `/api/g/${token}` }));
   send(res, 200, { ok: true });
@@ -97,6 +136,7 @@ function gallery(ctx, req, res, { token }) {
   const owner = ctx.db.app.get('SELECT name FROM users WHERE id=?', w.user_id);
   send(res, 200, {
     title: w.title, photographer: owner?.name || null, delete_at: w.delete_at,
+    limit: w.share_limit ?? null, picked: pickedCount(ctx, w.id, g.names), submitted_at: w.share_submitted_at ?? null,
     photos: g.names.map((n) => ({ name: n, picked: !!picks.get(n)?.picked, note: picks.get(n)?.note || '' })),
   });
 }
@@ -124,13 +164,27 @@ async function pick(ctx, req, res, { token, name }) {
   const g = galleryExport(ctx, w.id);
   if (!g || !NAME.test(name) || !g.names.includes(name)) throw new HttpError(404, '사진을 찾을 수 없어요');
   const b = await readJson(req, 16 * 1024);
+  if (w.share_submitted_at) throw new HttpError(409, '작가님께 이미 보냈어요. 바꾸려면 작가님께 말씀해 주세요');
   const cur = ctx.db.app.get('SELECT picked, note FROM share_picks WHERE wedding_id=? AND name=?', w.id, name) || { picked: 0, note: '' };
   const picked = 'picked' in b ? (b.picked ? 1 : 0) : cur.picked;
+  if (picked && !cur.picked && w.share_limit != null && pickedCount(ctx, w.id, g.names) >= w.share_limit) {
+    throw new HttpError(409, `${w.share_limit.toLocaleString('ko-KR')}장까지 고를 수 있어요. 다른 사진의 하트를 빼고 골라 주세요`);
+  }
   const note = 'note' in b ? String(b.note ?? '').replace(/[\u0000-\u0008\u000b-\u001f]/g, '').trim().slice(0, 500) : (cur.note || '');
   ctx.db.app.run(`INSERT INTO share_picks (wedding_id, name, picked, note, updated_at) VALUES (?,?,?,?,?)
                   ON CONFLICT(wedding_id, name) DO UPDATE SET picked=excluded.picked, note=excluded.note, updated_at=excluded.updated_at`,
     w.id, name, picked, note, now());
   send(res, 200, { name, picked: !!picked, note });
+}
+
+// 다 골랐어요: 작가에게 보냄 → 하트·메모 잠김
+function submit(ctx, req, res, { token }) {
+  const w = unlocked(ctx, req, token);
+  if (w.share_submitted_at) return send(res, 200, { submitted_at: w.share_submitted_at });
+  if (!pickedCount(ctx, w.id, galleryExport(ctx, w.id)?.names)) throw new HttpError(400, '먼저 마음에 드는 사진에 하트를 눌러 주세요');
+  const at = now();
+  ctx.db.app.run('UPDATE weddings SET share_submitted_at=? WHERE id=?', at, w.id);
+  send(res, 200, { submitted_at: at });
 }
 
 function zip(ctx, req, res, { token }) {
@@ -144,10 +198,13 @@ export function shareRoutes(router) {
   const W = '/api/weddings/:id/share';
   router.add('GET', W, shareGet)
     .add('POST', W, shareCreate)
+    .add('PATCH', W, shareLimit)
+    .add('POST', `${W}/reopen`, shareReopen)
     .add('DELETE', W, shareDelete)
     .add('POST', '/api/g/:token/unlock', unlock)
     .add('GET', '/api/g/:token', gallery)
     .add('GET', '/api/g/:token/photo/:name', photo)
     .add('PUT', '/api/g/:token/picks/:name', pick)
+    .add('POST', '/api/g/:token/submit', submit)
     .add('GET', '/api/g/:token/zip', zip);
 }

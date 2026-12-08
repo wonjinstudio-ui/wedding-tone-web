@@ -37,8 +37,10 @@ CREATE TABLE IF NOT EXISTS weddings (
   planned INTEGER,                     -- 올리려던 장수(폴더의 JPG 수). 새로고침 뒤에도 '몇 장 빠졌는지' 알려 주려고
   share_token TEXT,                    -- 신랑·신부 링크(/g/토큰). 비우면 링크가 막힘 (2026-12-08)
   share_pin TEXT,                      -- 링크 비밀번호 숫자 4자리. 작가가 다시 볼 수 있게 그대로 둠(계정 비밀번호가 아님)
-  share_key TEXT,                      -- PIN을 맞힌 브라우저에 주는 쿠키 값. 링크를 다시 만들면 바뀜
-  share_created_at TEXT
+  share_key TEXT,                      -- 비밀번호 4자리를 맞힌 브라우저에 주는 쿠키 값. 링크를 다시 만들면 바뀜
+  share_created_at TEXT,
+  share_limit INTEGER,                 -- 신랑·신부가 고를 수 있는 장수(작가가 정함). NULL이면 제한 없음(장수 전에 만든 옛 링크)
+  share_submitted_at TEXT              -- 신랑·신부가 '다 골랐어요'를 누른 시각. 있으면 하트·메모 잠김
 );
 CREATE INDEX IF NOT EXISTS weddings_user ON weddings(user_id, created_at);
 CREATE TABLE IF NOT EXISTS user_prefs (   -- 작가 설정(계정에 저장 — 다른 컴퓨터에서도 같게): 고른 필터·필터별 조정값
@@ -52,7 +54,7 @@ CREATE TABLE IF NOT EXISTS trials (        -- 가입 전 체험: 사진 10장까
   id TEXT PRIMARY KEY,                 -- 't' + 12자 (워커·엔진에는 결혼식 id처럼 씀)
   key_hash TEXT NOT NULL,              -- 브라우저 쿠키 값의 sha256
   ip_hash TEXT, created_at TEXT NOT NULL, delete_at TEXT NOT NULL, deleted_at TEXT,
-  ready INTEGER NOT NULL DEFAULT 0     -- 구역마다 기준 컷을 자동으로 정했는지
+  ready INTEGER NOT NULL DEFAULT 0     -- 장면마다 기준 사진을 자동으로 정했는지
 );
 CREATE TABLE IF NOT EXISTS payments (
   id TEXT PRIMARY KEY, user_id TEXT NOT NULL, wedding_id TEXT, amount INTEGER NOT NULL, currency TEXT NOT NULL,
@@ -100,6 +102,9 @@ export function openDbs(cfg) {
   // 2026-12-08: 신랑·신부 링크
   const wcols = app.prepare('PRAGMA table_info(weddings)').all().map((c) => c.name);
   for (const c of ['share_token', 'share_pin', 'share_key', 'share_created_at']) if (!wcols.includes(c)) app.exec(`ALTER TABLE weddings ADD COLUMN ${c} TEXT`);
+  // 2026-12-08: 신랑·신부 셀렉(고를 장수·다 골랐어요)
+  if (!wcols.includes('share_limit')) app.exec('ALTER TABLE weddings ADD COLUMN share_limit INTEGER');
+  if (!wcols.includes('share_submitted_at')) app.exec('ALTER TABLE weddings ADD COLUMN share_submitted_at TEXT');
   app.exec('CREATE UNIQUE INDEX IF NOT EXISTS weddings_share ON weddings(share_token) WHERE share_token IS NOT NULL');
   const jobs = open(cfg.jobsDb, JOBS_SCHEMA);
   const q = (db) => ({
