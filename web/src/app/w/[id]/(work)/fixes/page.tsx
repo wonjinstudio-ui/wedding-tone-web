@@ -10,7 +10,7 @@ import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { DesktopOnly, WorkLayout, WorkNext } from "@/components/app/work-shell";
 import { PendingBadge, PhotoStage, isTyping, useHoldSpace } from "@/components/app/photo-stage";
-import { sign } from "@/components/app/slider-row";
+import { SliderRow, sign, type SliderDef } from "@/components/app/slider-row";
 import { Kbd, LoadError, PanelLabel, PhotoBadge } from "@/components/app/bits";
 import { PhotoInfo } from "@/components/app/histogram";
 import Link from "next/link";
@@ -40,11 +40,15 @@ export default function FixesPage() {
   const strip = useRef<HTMLDivElement>(null);
   const saving = useRef(false);   // 저장 중에 Enter를 또 누르면 무시(같은 사진 두 번 저장 방지)
   // 키(프로토타입과 같음, 2026-11-23 틴트만 G/M → , . 로): ↑↓ 밝기 · ←→ 색온도 · , . 틴트 초록/마젠타
-  const ROWS = [
-    { key: "dx" as const, label: "밝기", keys: ["↑", "↓"], fmt: (v: number) => (v ? `${sign(v, 2)} 스톱` : "0") },
-    { key: "dm" as const, label: "색온도", keys: ["←", "→"], fmt: (v: number) => (v ? `${v > 0 ? "따뜻하게" : "차갑게"} ${Math.abs(v)}` : "0") },
-    { key: "dg" as const, label: "틴트", keys: [",", "."], fmt: (v: number) => (v ? `${v > 0 ? "마젠타" : "초록"} ${Math.abs(v)}` : "0") },
+  // 2026-12-08 사용성 시험: 키보드만으로는 단축키를 모르는 작가가 막힘 → 같은 값을 마우스 슬라이더로도(키보드는 그대로)
+  const ROWS: (SliderDef & { key: "dx" | "dm" | "dg" })[] = [
+    { key: "dx", label: "밝기", min: -2, max: 2, step: 0.05, fmt: (v) => (Math.abs(v) >= 0.005 ? sign(v, 2) : "0"), unit: "스톱" },
+    { key: "dm", label: "색온도", min: -100, max: 100, step: 5, fmt: (v) => (Math.round(v) ? `${v > 0 ? "따뜻하게" : "차갑게"} ${Math.abs(Math.round(v))}` : "0") },
+    { key: "dg", label: "틴트", min: -50, max: 50, step: 1, fmt: (v) => (Math.round(v) ? `${v > 0 ? "마젠타" : "초록"} ${Math.abs(Math.round(v))}` : "0") },
   ];
+  const setVal = useCallback((k: "dx" | "dm" | "dg", v: number) => {
+    setItems((xs) => xs.map((x, j) => (j === i ? { ...x, [k]: Math.round(v * 1000) / 1000 } : x)));
+  }, [i, setItems]);
 
 
   const it = items[i];
@@ -205,18 +209,17 @@ export default function FixesPage() {
         </div>
         {it && !finished && (
           <>
-            <dl className="space-y-3.5">
-              {ROWS.map((r) => {
-                const v = r.fmt(it[r.key]);
-                return (
-                  <div key={r.key} className="flex items-center justify-between">
-                    <dt className="flex items-center gap-2 text-[13px] text-text-2">{r.label} <span className="flex gap-0.5">{r.keys.map((x) => <Kbd key={x}>{x}</Kbd>)}</span></dt>
-                    <dd className={cn("text-[15px] font-semibold tnum", v === "0" ? "text-text-3" : "text-text")}>{v}</dd>
-                  </div>
-                );
-              })}
-            </dl>
-            <p className="text-[11.5px] text-text-3"><Kbd>Shift</Kbd>를 같이 누르면 3배 · <Kbd>0</Kbd> 처음 값으로</p>
+            <div>
+              {ROWS.map((r) => (
+                <SliderRow key={r.key} def={r} value={it[r.key]} reset={0}
+                  onChange={(v) => setVal(r.key, v)}
+                  // 손을 떼면 슬라이더에서 포커스를 빼서, 다음 ↑↓←→가 '밝기·색온도' 키로 돌아가게
+                  onCommit={() => (document.activeElement as HTMLElement | null)?.blur?.()} />
+              ))}
+            </div>
+            <p className="text-[11.5px] leading-relaxed text-text-3">
+              키보드: <Kbd>↑</Kbd><Kbd>↓</Kbd> 밝기 · <Kbd>←</Kbd><Kbd>→</Kbd> 색온도 · <Kbd>,</Kbd><Kbd>.</Kbd> 틴트 · <Kbd>Shift</Kbd> 3배 · <Kbd>0</Kbd> 처음 값으로
+            </p>
             <button onClick={toggleExclude} className="flex w-full items-center justify-between rounded-lg border border-line px-3 py-2 text-left text-[13px] text-text-2 hover:bg-hover hover:text-text">
               <span>{it.excluded ? "이 사진을 제외했어요 · 다시 넣기" : "흔들렸거나 못 쓰는 사진이면 제외"}</span><Kbd>X</Kbd>
             </button>

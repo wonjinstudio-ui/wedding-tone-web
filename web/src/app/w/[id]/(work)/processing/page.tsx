@@ -12,9 +12,12 @@ import { api, COPY } from "@/lib/api";
 import { useWedding } from "@/lib/hooks";
 
 // 엔진 진행 문구(앞 글자) → 화면 말(하는 일로, 설계 4절). 순서는 엔진이 하는 순서
-const STEPS: [string, string][] = [
-  ["사진 받는 중", "사진 받기"], ["미리보기", "미리보기 만들기"], ["조명(JPG)", "사진 밝기 재기"],
-  ["얼굴 위치·선명도", "얼굴과 흔들림 살펴보기"], ["구역", "장면 나누기"], ["밝기 특징", "사진별 밝기 정리"],
+// 엔진 단계 이름이 여기 없으면 1단계로 되돌아가 보였음(57%→76%인데 '1 사진 받기 진행 중', 2026-12-08 사용성 시험)
+// → wsnap/engine.py prepare의 단계 이름을 모두 넣고, 화면 단계는 앞으로만 감
+const STEPS: [string[], string][] = [
+  [["사진 받는 중", "읽기"], "사진 받기"], [["미리보기"], "미리보기 만들기"], [["조명(JPG)", "조명(RAW)", "RAW 측정"], "사진 밝기 재기"],
+  [["얼굴 위치·선명도", "분석(", "인물 묶기", "셀렉 표시", "사람 분리", "얼굴 오검출 거르기"], "얼굴과 흔들림 살펴보기"],
+  [["구역", "카메라 맞추기"], "장면 나누기"], [["밝기 특징"], "사진별 밝기 정리"],
 ];
 
 export default function ProcessingPage() {
@@ -27,7 +30,10 @@ export default function ProcessingPage() {
   const done = w && (w.stage === "editing" || w.stage === "exported");
   const failed = w?.stage === "analyze_failed";
   const p = done ? 1 : job?.progress ?? 0;
-  const stepIdx = done ? STEPS.length : Math.max(0, STEPS.findIndex(([k]) => (job?.message || "").startsWith(k)));
+  const rawIdx = STEPS.findIndex(([ks]) => ks.some((k) => (job?.message || "").startsWith(k)));
+  const [maxIdx, setMaxIdx] = useState(0);
+  if (rawIdx > maxIdx) setMaxIdx(rawIdx);   // 렌더 중 상태 맞추기(React가 허용하는 방식)
+  const stepIdx = done ? STEPS.length : Math.max(maxIdx, rawIdx);
 
   // 남은 시간: 지켜본 진행 속도로 넉넉하게
   const seen = useRef<{ t: number; p: number } | null>(null);

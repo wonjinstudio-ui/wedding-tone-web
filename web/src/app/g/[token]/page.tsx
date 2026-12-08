@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Logo } from "@/components/app/bits";
+import { useConfirm } from "@/components/app/confirm";
 import { api, ApiError, fmt, galleryPhotoUrl, type Gallery, type Pick } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -32,6 +33,7 @@ export default function GalleryPage() {
   const locked = !!g?.submitted_at;
   const limit = g?.limit ?? null;   // null: 장수 정하기 전에 만든 옛 링크(제한 없음)
   const [sending, setSending] = useState(false);
+  const [ask, confirmEl] = useConfirm();
 
   // 빠르게 여러 번 눌러도 서로 덮어쓰지 않게: 늘 지금 캐시에서 계산하고, 실패하면 그 사진의 바꾼 값만 되돌림
   async function save(name: string, v: { picked?: boolean; note?: string }) {
@@ -54,10 +56,12 @@ export default function GalleryPage() {
 
   async function send() {
     if (!g || !pickedN) return;
-    const ask = limit != null && pickedN < limit
-      ? `${fmt.n(limit)}장 중 ${fmt.n(pickedN)}장을 골랐어요. 이대로 보낼까요? 보낸 뒤에는 바꿀 수 없어요.`
-      : `${fmt.n(pickedN)}장을 작가님께 보낼까요? 보낸 뒤에는 바꿀 수 없어요.`;
-    if (!confirm(ask)) return;
+    const ok = await ask({
+      title: limit != null && pickedN < limit ? `${fmt.n(limit)}장 중 ${fmt.n(pickedN)}장을 골랐어요. 이대로 보낼까요?` : `${fmt.n(pickedN)}장을 작가님께 보낼까요?`,
+      body: "보낸 뒤에는 하트와 메모를 바꿀 수 없어요. 바꾸려면 작가님께 말씀해 주세요.",
+      ok: "작가님께 보내기", cancel: "더 고를래요",
+    });
+    if (!ok) return;
     setSending(true);
     try { const r = await api.gallerySubmit(token); qc.setQueryData<Gallery>(key, { ...g, submitted_at: r.submitted_at, picked: pickedN }); toast("작가님께 보냈어요"); }
     catch (x) { toast.error(x instanceof ApiError ? x.message : "보내지 못했어요. 다시 시도해 주세요"); }
@@ -80,11 +84,12 @@ export default function GalleryPage() {
           {locked ? "고른 사진을 작가님께 보냈어요. 사진 보기와 받기는 그대로 할 수 있어요."
             : `마음에 드는 사진${limit != null ? ` ${fmt.n(limit)}장` : ""}에 하트를 누르고, 고쳐 줬으면 하는 점은 사진을 열어 메모로 남겨 주세요. 다 고르면 '다 골랐어요'를 눌러 주세요.`}
         </p>
+        {/* 지금 할 일(고르기)이 먼저, 전체 받기(큰 ZIP)는 뒤에 덜 눈에 띄게 — 2026-12-08 사용성 시험 */}
         <div className="mt-5 flex flex-wrap gap-2">
-          <Button className="h-10 rounded-xl" render={<a href={`/api/g/${token}/zip`} />} nativeButton={false}><Download />전체 받기 (ZIP)</Button>
           <Button variant={onlyPicked ? "default" : "secondary"} className="h-10 rounded-xl" onClick={() => setOnlyPicked(!onlyPicked)} aria-pressed={onlyPicked}>
             <Heart className={cn(onlyPicked && "fill-current")} />하트만 보기 {fmt.n(pickedN)}
           </Button>
+          <Button variant="ghost" className="h-10 rounded-xl text-text-2" render={<a href={`/api/g/${token}/zip`} />} nativeButton={false}><Download />전체 받기 (ZIP)</Button>
         </div>
       </section>
       <div className="sticky top-0 z-20 border-y border-line bg-bg/90 backdrop-blur-md">
@@ -120,6 +125,7 @@ export default function GalleryPage() {
       {open !== null && list[open] && (
         <Viewer key={list[open].name} token={token} list={list} index={open} onIndex={setOpen} onClose={() => setOpen(null)} onSave={save} locked={locked} />
       )}
+      {confirmEl}
     </Shell>
   );
 }
@@ -176,6 +182,17 @@ function Viewer({ token, list, index, onIndex, onClose, onSave, locked }: {
   const [note, setNote] = useState(p.note);
   const [saved, setSaved] = useState(false);
   const typing = useRef(false);
+  // 휴대폰: 옆으로 밀어 넘기기(가로로 50px 넘게, 세로보다 많이 움직였을 때만)
+  const touch = useRef<{ x: number; y: number } | null>(null);
+  const onTouchStart = (e: React.TouchEvent) => { const t = e.touches[0]; touch.current = e.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null; };
+  const onTouchEnd = (e: React.TouchEvent) => {
+    const s = touch.current; touch.current = null;
+    if (!s) return;
+    const t = e.changedTouches[0]; const dx = t.clientX - s.x, dy = t.clientY - s.y;
+    if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    if (dx < 0 && index < list.length - 1) onIndex(index + 1);
+    else if (dx > 0 && index > 0) onIndex(index - 1);
+  };
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       if (typing.current) return;
@@ -197,7 +214,7 @@ function Viewer({ token, list, index, onIndex, onClose, onSave, locked }: {
         <span className="truncate text-sm text-white/70 tnum">{p.name} · {index + 1} / {list.length}</span>
         <button onClick={onClose} aria-label="닫기" className="grid size-10 place-items-center rounded-full hover:bg-white/10"><X /></button>
       </div>
-      <div className="relative min-h-0 flex-1">
+      <div className="relative min-h-0 flex-1 touch-pan-y" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img key={p.name} src={galleryPhotoUrl(token, p.name, "full")} alt={p.name} className="absolute inset-0 size-full object-contain" />
         {index > 0 && <button onClick={() => onIndex(index - 1)} aria-label="이전 사진" className="absolute left-2 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full bg-black/40 hover:bg-black/60"><ChevronLeft /></button>}

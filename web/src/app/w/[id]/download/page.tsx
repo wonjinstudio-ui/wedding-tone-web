@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 import { lookSpec, SKIN_TONES, useAccountPrefs, useMe, useWedding } from "@/lib/hooks";
 import { usePreview } from "@/lib/preview";
 import { lightroomNames, notesList } from "@/lib/select-copy";
+import { useConfirm } from "@/components/app/confirm";
 
 export default function DownloadPage() {
   const { id } = useParams<{ id: string }>();
@@ -157,6 +158,12 @@ export default function DownloadPage() {
                 ) : (
                   <Link className="mt-5 inline-block text-sm text-text-2 underline underline-offset-4 hover:text-text" href={`/w/${id}/filter`}>필터를 바꿔 다시 만들기</Link>
                 )}
+                {/* 다음 할 일이 화면 아래(스크롤해야 보임)에 있어 놓치기 쉬웠음 → 바로 가는 안내(2026-12-08 사용성 시험) */}
+                <button type="button" onClick={() => document.getElementById("share")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+                  className="mt-5 flex w-full items-center justify-between rounded-xl bg-raised px-4 py-3 text-left text-sm hover:bg-hover">
+                  <span><span className="font-medium text-text">다음: 신랑·신부에게 보내기</span><span className="block text-[12.5px] text-text-3">링크와 비밀번호로 사진을 보고 셀렉해요</span></span>
+                  <span aria-hidden className="text-text-2">↓</span>
+                </button>
               </>
             ) : w && (["uploading", "analyzing", "analyze_failed"].includes(w.stage) || w.progress?.learned === false) ? (
               <Note>
@@ -233,10 +240,13 @@ function PlanOption({ on, onClick, name, price, desc }: { on: boolean; onClick: 
 /** 신랑·신부에게 보내기 + 신랑·신부가 고른 사진(설계 5절): 링크·비밀번호, 고를 장수, 셀렉 완료·다시 열기, 라이트룸으로 넘기기 */
 function ShareSection({ id, title }: { id: string; title: string }) {
   const qc = useQueryClient();
-  const sq = useQuery({ queryKey: ["share", id], queryFn: () => api.share(id), refetchInterval: 30_000 });
+  const sq = useQuery({ queryKey: ["share", id], queryFn: () => api.share(id),
+    // 신랑·신부가 고르는 동안은 15초마다(고른 사진이 금방 보이게), 셀렉이 끝났으면 1분마다
+    refetchInterval: (q) => (q.state.data?.submitted_at ? 60_000 : 15_000) });
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
   const [limitDraft, setLimitDraft] = useState<string | null>(null);
+  const [confirmAsk, confirmEl] = useConfirm();   // 브라우저 기본 confirm 대신 화면 안 확인 창(2026-12-08)
   const d = sq.data;
 
   // 30초 새로 고침에서 '다 골랐어요'가 처음 보이면 알림(허락한 작가만)
@@ -281,7 +291,8 @@ function ShareSection({ id, title }: { id: string; title: string }) {
     setBusy(false);
   }
   async function copy(key: string, text: string) {
-    try { await navigator.clipboard.writeText(text); setCopied(key); setTimeout(() => setCopied(null), 1500); }
+    // 아이콘만 1.5초 바뀌어 알아채기 어려웠음 → 알림도 함께(2026-12-08 사용성 시험)
+    try { await navigator.clipboard.writeText(text); setCopied(key); setTimeout(() => setCopied(null), 1500); toast("복사했어요"); }
     catch { toast.error("복사하지 못했어요. 직접 선택해 복사해 주세요"); }
   }
   const ask = d.limit != null ? `마음에 드는 사진 ${fmt.n(d.limit)}장에 하트를 누르고, 다 고르면 '다 골랐어요'를 눌러 주세요.` : "마음에 드는 사진에 하트를 눌러 주세요.";
@@ -298,7 +309,7 @@ function ShareSection({ id, title }: { id: string; title: string }) {
   );
 
   return (
-    <section className="mt-8 grid grid-cols-1 gap-8 rounded-[18px] bg-panel p-6 shadow-card lg:grid-cols-2 lg:gap-10 lg:p-7">
+    <section id="share" className="mt-8 scroll-mt-20 grid grid-cols-1 gap-8 rounded-[18px] bg-panel p-6 shadow-card lg:grid-cols-2 lg:gap-10 lg:p-7">
       <div>
         <h2 className="text-[18px] font-bold">신랑·신부에게 보내기</h2>
         <p className="mt-1.5 text-sm leading-relaxed text-text-2">{COPY.share}</p>
@@ -325,9 +336,9 @@ function ShareSection({ id, title }: { id: string; title: string }) {
               <Button variant="secondary" className="h-9 rounded-[10px] text-[13px]" onClick={() => copy("url", s.url)}>{copied === "url" ? <Check /> : <Copy />}링크만 복사</Button>
               <span className="flex-1" />
               <Button variant="ghost" className="h-9 rounded-[10px] text-[13px]" disabled={busy}
-                onClick={() => { if (confirm("새 링크와 비밀번호로 바꿀까요? 지금 링크와 비밀번호는 더 열리지 않아요. 고른 사진과 메모는 그대로예요.")) run(() => api.createShare(id)); }}>새 링크로 바꾸기</Button>
+                onClick={async () => { if (await confirmAsk({ title: "새 링크와 비밀번호로 바꿀까요?", body: "지금 링크와 비밀번호는 더 열리지 않아요. 고른 사진과 메모는 그대로예요.", ok: "새 링크로 바꾸기" })) run(() => api.createShare(id)); }}>새 링크로 바꾸기</Button>
               <Button variant="ghost" className="h-9 rounded-[10px] text-[13px]" disabled={busy}
-                onClick={() => { if (confirm("링크를 끌까요? 신랑·신부가 더 열 수 없어요. 고른 사진과 메모는 그대로예요.")) run(() => api.deleteShare(id)); }}>링크 끄기</Button>
+                onClick={async () => { if (await confirmAsk({ title: "링크를 끌까요?", body: "신랑·신부가 더 열 수 없어요. 고른 사진과 메모는 그대로예요.", ok: "링크 끄기", danger: true })) run(() => api.deleteShare(id)); }}>링크 끄기</Button>
             </div>
             <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-line pt-4">
               {d.limit == null && !limitDraft ? (
@@ -361,7 +372,7 @@ function ShareSection({ id, title }: { id: string; title: string }) {
               <span className="flex items-center gap-2 text-sm font-semibold"><span className="size-2 rounded-full bg-success-fg" aria-hidden />셀렉 완료 · {fmt.date(d.submitted_at!)}</span>
               <span className="flex-1" />
               <button className="text-[13px] text-text-2 underline underline-offset-4 hover:text-text" disabled={busy}
-                onClick={() => { if (confirm("셀렉을 다시 열까요? 신랑·신부가 하트와 메모를 다시 바꿀 수 있고, 다 고르면 다시 보내야 해요.")) run(() => api.reopenShare(id), "셀렉을 다시 열었어요"); }}>
+                onClick={async () => { if (await confirmAsk({ title: "셀렉을 다시 열까요?", body: "신랑·신부가 하트와 메모를 다시 바꿀 수 있고, 다 고르면 다시 보내야 해요.", ok: "다시 열기" })) run(() => api.reopenShare(id), "셀렉을 다시 열었어요"); }}>
                 셀렉 다시 열기</button>
             </div>
             <p className="mt-1 text-[13px] text-text-2">{fmt.date(d.delete_at)}에 지워져요 — 그 전에 목록을 복사해 두세요.</p>
@@ -409,6 +420,7 @@ function ShareSection({ id, title }: { id: string; title: string }) {
           </ul>
         )}
       </div>
+      {confirmEl}
     </section>
   );
 }

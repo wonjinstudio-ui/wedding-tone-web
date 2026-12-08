@@ -3,6 +3,7 @@
 // 나머지를 맞춘 결과를 '카메라 원본 / 톤 맞춤' 비교로. 다운로드 없음, 1시간 뒤 자동 삭제. useMe를 쓰지 않음(로그인 화면으로 보내지 않게).
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useDropzone } from "react-dropzone";
 import { ReactCompareSlider, ReactCompareSliderImage } from "react-compare-slider";
 import { Loader2 } from "lucide-react";
@@ -21,6 +22,9 @@ export default function TryPage() {
   const [err, setErr] = useState<string | null>(null);
   const abort = useRef<AbortController | null>(null);
   const max = status?.trial.max_photos ?? 10;
+  // 로그인한 작가가 보면 '가입하고 시작하기' 대신 '새 결혼식 만들기'(2026-12-08 사용성 시험). 실패해도 로그인 화면으로 보내지 않음
+  const me = useQuery({ queryKey: ["me"], queryFn: api.me, retry: false });
+  const signedIn = !!me.data?.user;
 
   // 같은 브라우저에서 1시간 안에 다시 오면 이어서 보여 줌
   useEffect(() => {
@@ -70,11 +74,13 @@ export default function TryPage() {
 
   const deleteAt = status ? new Date(status.trial.delete_at).toLocaleTimeString("ko-KR", { hour: "numeric", minute: "2-digit" }) : null;
   const photos = status?.photos ?? [];
-  // 기준 사진이 아닌 사진(맞춘 결과가 보이는 것)을 먼저
-  const shown = [...photos].sort((a, b) => Number(a.is_ref) - Number(b.is_ref) || a.zone - b.zone);
   // 사진마다 빛이 달라 장면이 한 장씩이면 맞출 짝이 없음 → 결과처럼 말하지 않고 다시 고르게 안내
   const perZone = photos.reduce<Record<number, number>>((m, p) => ({ ...m, [p.zone]: (m[p.zone] ?? 0) + 1 }), {});
+  // 기준 사진이 아닌 사진(맞춘 결과가 보이는 것)을 먼저
+  const shown = [...photos].sort((a, b) => Number((perZone[a.zone] ?? 0) === 1) - Number((perZone[b.zone] ?? 0) === 1) || Number(a.is_ref) - Number(b.is_ref) || a.zone - b.zone);
   const matched = photos.filter((p) => !p.is_ref && (perZone[p.zone] ?? 0) > 1).length;
+  // 혼자인 장면(맞출 짝이 없어 그대로인 사진). 많으면 비교가 거의 안 보여서 안내(10장 중 9장이 '그대로'였던 사용성 시험)
+  const alone = photos.filter((p) => (perZone[p.zone] ?? 0) === 1).length;
 
   return (
     <OuterShell width="wide" themeToggle={false}>
@@ -83,7 +89,7 @@ export default function TryPage() {
         <h1 className="text-[32px] font-bold leading-tight tracking-[-0.03em] sm:text-[40px]">
           {phase === "ready" ? (matched > 0 ? "같은 빛의 사진을 한 톤으로 맞췄어요" : "맞출 사진 짝을 찾지 못했어요") : "내 사진으로 먼저 해 보기"}
         </h1>
-        <p className="mt-3 max-w-[62ch] text-md text-text-2">{COPY.try}</p>
+        <p className="mt-3 max-w-[62ch] text-md text-text-2">{signedIn ? COPY.trySignedIn : COPY.try}</p>
 
         {(phase === "pick" || phase === "loading") && (
           <div className={`mt-10 grid place-items-center rounded-[18px] border-2 border-dashed px-6 py-16 text-center transition-colors ${isDragActive ? "border-text bg-raised" : "border-line-strong/40 bg-panel"}`}>
@@ -132,6 +138,12 @@ export default function TryPage() {
               장면 {fmt.n(status?.zones ?? 0)}개로 나누고, 장면마다 자동으로 고른 기준 사진 한 장에 나머지 사진의 밝기와 색을 맞췄어요.
               보정값은 넣지 않은 자동 결과예요. 가입하면 장면마다 기준 사진을 작가님 색으로 보정하고, 직접 맞춘 40~50장을 배워 결혼식 전체에 적용해요.
             </p>
+            {alone * 2 >= photos.length && (
+              <div className="mt-5 max-w-[66ch] rounded-[14px] bg-raised px-5 py-4 text-sm leading-relaxed text-text-2">
+                {fmt.n(photos.length)}장 중 {fmt.n(alone)}장은 빛이 혼자 달라 맞출 짝이 없어 그대로예요. 같은 장소에서 연달아 찍은 사진을 3장 이상씩 넣으면 차이가 더 잘 보여요.
+                <div><Button variant="secondary" className="mt-3 h-9 rounded-xl" onClick={removeNow}>다른 사진으로 다시 하기</Button></div>
+              </div>
+            )}
             <div className="mt-8 grid gap-8 md:grid-cols-2">
               {shown.map((p) => (
                 <figure key={p.id}>
@@ -140,8 +152,8 @@ export default function TryPage() {
                     itemTwo={<ReactCompareSliderImage src={trialRenderUrl(p.id, "after")} alt="톤 맞춤" />} />
                   <figcaption className="mt-2 flex justify-between gap-3 text-xs text-text-3">
                     <span>← 카메라 원본</span>
-                    <span className="truncate">{p.name} · 장면 {p.zone + 1}{p.is_ref ? " 기준 사진" : ""}</span>
-                    <span>{p.is_ref ? "기준 사진(그대로) →" : "톤 맞춤 →"}</span>
+                    <span className="truncate">{p.name} · 장면 {p.zone + 1}{p.is_ref && perZone[p.zone] > 1 ? " 기준 사진" : ""}</span>
+                    <span>{perZone[p.zone] === 1 ? "맞출 짝 없음(그대로) →" : p.is_ref ? "기준 사진(그대로) →" : "톤 맞춤 →"}</span>
                   </figcaption>
                 </figure>
               ))}
@@ -151,7 +163,9 @@ export default function TryPage() {
                 <p className="text-[22px] font-bold tracking-[-0.02em]">결혼식 전체로 해 볼까요?</p>
                 <p className="mt-1 text-sm text-text-2">{COPY.trial} {COPY.noPay}</p>
               </div>
-              <Button className="h-12 rounded-xl px-6 text-[15px]" render={<Link href="/login?mode=signup" />} nativeButton={false}>가입하고 시작하기</Button>
+              {signedIn
+                ? <Button className="h-12 rounded-xl px-6 text-[15px]" render={<Link href="/?new=1" />} nativeButton={false}>새 결혼식 만들기</Button>
+                : <Button className="h-12 rounded-xl px-6 text-[15px]" render={<Link href="/login?mode=signup" />} nativeButton={false}>가입하고 시작하기</Button>}
             </div>
             <p className="mt-6 text-sm text-text-3">
               {deleteAt && `이 사진들은 ${deleteAt}에 자동으로 지워져요. `}

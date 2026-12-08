@@ -18,6 +18,8 @@ export default function UploadPage() {
   const qc = useQueryClient();
   const w = useWedding(id);
   const [st, setSt] = useState<UploadState | null>(null);
+  const [elapsed, setElapsed] = useState(0);   // 남은 시간 계산용(렌더 중 Date.now()를 부르지 않게 진행 알림 때 잼)
+  const onProgress = (s: UploadState) => { setSt(s); setElapsed((Date.now() - s.startedAt) / 1000); };
   const [err, setErr] = useState<string | null>(null);
   const [dup, setDup] = useState(0);   // 이름이 같아 한 장만 올린 사진 수
   const abort = useRef<AbortController | null>(null);
@@ -43,9 +45,9 @@ export default function UploadPage() {
     const ac = new AbortController();
     abort.current = ac;
     try {
-      const res = await uploadAll(id, jpgs, setSt, ac.signal);
-      // 멈추기를 눌렀으면 자동으로 분석 시작하지 않음(일부만 올라간 채 분석이 시작돼 더 올릴 수 없게 되던 문제, 2026-11-23)
-      if (res.done > 0 && res.failed.length === 0 && !ac.signal.aborted) await analyze();
+      // 다 올라가도 분석을 저절로 시작하지 않음 — 카메라 두 대·서브 작가 폴더를 이어서 올릴 틈이 없었음(2026-12-08 사용성 시험).
+      // 작가가 '분석 시작'을 눌러야 시작(설명서와 같은 순서).
+      await uploadAll(id, jpgs, onProgress, ac.signal);
       await qc.invalidateQueries({ queryKey: ["wedding", id] });
     } catch (x) { setErr(x instanceof ApiError ? x.message : "업로드를 시작하지 못했어요"); setSt(null); }
   }
@@ -63,7 +65,6 @@ export default function UploadPage() {
     accept: { "image/jpeg": [".jpg", ".jpeg"] }, useFsAccessApi: false,
   });
 
-  const elapsed = st ? (Date.now() - st.startedAt) / 1000 : 0;
   const sent = st ? st.done - st.skipped : 0;   // 이번에 실제로 올린 장수(건너뛴 것 빼고) — 남은 시간 계산용
   const rate = st && sent > 0 ? sent / elapsed : 0;
   const remain = st && rate > 0 ? Math.max(0, (st.total - st.done - st.failed.length) / rate) : null;
@@ -141,6 +142,12 @@ export default function UploadPage() {
             {st.skipped > 0 && <p className="mt-4 text-sm text-text-2">이미 올라간 {fmt.n(st.skipped)}장은 건너뛰고 나머지만 올려요.</p>}
             {!st.finished && <p className="mt-4 text-sm text-text-2">업로드가 끝날 때까지 이 창을 열어 두세요. 그다음 사진 분석은 창을 닫아도 계속돼요.</p>}
             {stopped && <p className="mt-4 text-sm text-text-2">같은 폴더를 다시 올리면 이어서 올라가요. 분석을 시작하면 사진을 더 올릴 수 없어요.</p>}
+            {st.finished && !stopped && st.done > 0 && (
+              <p className="mt-4 text-sm leading-relaxed text-text-2">
+                다른 카메라나 폴더가 더 있으면 <b className="font-medium text-text">다른 폴더 더 올리기</b>로 이어서 올려 주세요.
+                다 올렸으면 <b className="font-medium text-text">분석 시작</b>을 눌러요. 분석을 시작하면 사진을 더 올릴 수 없어요.
+              </p>
+            )}
             {dup > 0 && (
               <p className="mt-4 text-sm text-warn-fg">이름이 같은 사진 {fmt.n(dup)}장은 한 장만 올렸어요. 폴더가 달라도 파일 이름이 같으면 한 장으로 봐요 — 카메라 두 대가 같은 번호를 쓰면 한쪽 이름을 바꿔 다시 올려 주세요.</p>
             )}
@@ -163,7 +170,7 @@ export default function UploadPage() {
                   <Button className="h-10 px-5 text-[15px]" disabled={st.done === 0} onClick={analyze}>
                     {st.failed.length || stopped ? `${fmt.n(st.done)}장으로 분석 시작` : "분석 시작"}
                   </Button>
-                  <Button variant="ghost" className="h-10 px-4 text-text-2" onClick={() => setSt(null)}>사진 더 올리기</Button>
+                  <Button variant="ghost" className="h-10 px-4 text-text-2" onClick={() => setSt(null)}>다른 폴더 더 올리기</Button>
                 </>
               )}
             </div>

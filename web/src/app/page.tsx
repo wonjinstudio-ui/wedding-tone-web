@@ -2,7 +2,7 @@
 // ② 결혼식 목록 — 바깥 화면(2026-12-08 개편, 시안 screens-v4 '결혼식 목록'): 큰 제목 · 무료 안내 띠 · 카드 안 줄(사진 3장 · 이름 · 단계 · 할 일 버튼 1개). DESIGN.md 12절
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -36,6 +36,13 @@ export default function Home() {
     } catch (x) { setErr(x instanceof ApiError ? x.message : "만들지 못했어요"); }
   }
   const newWedding = () => { setTitle(""); setErr(null); setOpen(true); };
+  // 체험 결과의 '새 결혼식 만들기'(로그인한 작가)에서 오면 바로 이름 정하는 창을 엶
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("new") !== "1") return;
+    router.replace("/");
+    const t = setTimeout(() => setOpen(true), 0);
+    return () => clearTimeout(t);
+  }, [router]);
 
   const weddings = list.data?.weddings ?? [];
   const loading = list.isLoading || me.isLoading;

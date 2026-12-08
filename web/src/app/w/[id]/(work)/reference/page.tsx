@@ -144,6 +144,11 @@ export default function ReferencePage() {
       // 같은 스타일을 쓰고 싶으면 '장면 N 보정값 불러오기' 버튼으로 직접 가져옴
       const nextIdx = zones.findIndex((x, i) => i !== cur && !x.settings);
       if (nextIdx >= 0) setCur(nextIdx);
+      // 마지막 장면까지 저장하면 다음 할 일을 알려 줌(오른쪽 위 버튼만 조용히 켜져 놓치기 쉬웠음, 2026-12-08 사용성 시험)
+      else if (!z.settings) toast(`${zones.length}개 장면을 모두 저장했어요`, {
+        description: "이제 직접 맞추기에서 골라 둔 사진들을 기준 사진에 맞춰요.",
+        action: { label: "직접 맞추기로", onClick: () => router.push(`/w/${id}/fixes`) },
+      });
     } catch (x) { toast.error(x instanceof ApiError ? x.message : "저장하지 못했어요"); }
     setSaving(false);
   }

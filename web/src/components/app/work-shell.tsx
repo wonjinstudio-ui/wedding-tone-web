@@ -218,8 +218,11 @@ export function DesktopOnly({ children }: { children: React.ReactNode }) {
   return (
     <>
       <div className="grid h-full place-items-center p-8 text-center lg:hidden">
-        <div><p className="text-lg font-semibold">보정은 컴퓨터 화면에서 해 주세요</p>
+        {/* 휴대폰·태블릿(손가락)과 좁은 컴퓨터 창(마우스)을 나눠 안내 — 900px 컴퓨터 창에서 '컴퓨터로 하라'고 막혀 헷갈렸음(2026-12-08) */}
+        <div className="[@media(pointer:fine)]:hidden"><p className="text-lg font-semibold">보정은 컴퓨터 화면에서 해 주세요</p>
           <p className="mt-2 text-sm text-text-2">색을 정확히 보려면 큰 화면이 필요해요. 진행 상황은 휴대폰에서도 볼 수 있어요.</p></div>
+        <div className="hidden [@media(pointer:fine)]:block"><p className="text-lg font-semibold">창을 조금 더 넓혀 주세요</p>
+          <p className="mt-2 text-sm text-text-2">보정 화면은 브라우저 창 가로가 1024px 이상일 때 열려요. 창을 넓히면 바로 이어져요.</p></div>
       </div>
       <div className="hidden h-full lg:block">{children}</div>
     </>
