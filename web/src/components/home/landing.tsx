@@ -79,7 +79,7 @@ export function Landing({ signedIn }: { signedIn: boolean }) {
           <div className="flex items-center gap-2.5 sm:gap-4">
             <ThemeToggle />
             {signedIn
-              ? <Button variant="outline" className="h-10 rounded-[10px] px-3.5 text-[14px]" render={<Link href={LIST} />} nativeButton={false}>결혼식 목록으로</Button>
+              ? <Button variant="outline" className="h-10 rounded-[10px] px-3.5 text-[14px]" render={<Link href={LIST} />} nativeButton={false}>내 결혼식으로</Button>
               : <>
                   <Link href="/login" className="text-[14px] font-medium text-text-2 hover:text-text">로그인</Link>
                   <Button className="h-10 rounded-[10px] px-3.5 text-[14px]" render={<Link href="/login?mode=signup" />} nativeButton={false}>무료로 시작</Button>
@@ -244,7 +244,7 @@ export function Landing({ signedIn }: { signedIn: boolean }) {
 function Cta({ signedIn, center = false, className }: { signedIn: boolean; center?: boolean; className?: string }) {
   const box = cn("flex flex-col", center ? "items-center" : "items-start", className);
   if (signedIn) {
-    return <div className={box}><Button className={BIG_BTN} render={<Link href={LIST} />} nativeButton={false}>결혼식 목록으로</Button></div>;
+    return <div className={box}><Button className={BIG_BTN} render={<Link href={LIST} />} nativeButton={false}>내 결혼식으로</Button></div>;
   }
   return (
     <div className={box}>

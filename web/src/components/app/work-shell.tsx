@@ -111,7 +111,7 @@ export function WorkShell({ children }: { children: React.ReactNode }) {
     <div className="flex h-screen flex-col bg-bg text-text" data-canvas={canvas === "auto" ? undefined : canvas}>
       <header className="grid h-[52px] shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4 border-b border-line bg-panel px-4">
         <div className="flex min-w-0 items-center gap-3">
-          <Link href={LIST} aria-label="결혼식 목록으로" title="결혼식 목록으로" className="shrink-0 rounded-md px-1 py-1 hover:bg-hover"><Logo /></Link>
+          <Link href={LIST} aria-label="내 결혼식으로" title="내 결혼식으로" className="shrink-0 rounded-md px-1 py-1 hover:bg-hover"><Logo /></Link>
           <span className="min-w-0 truncate text-[13px] text-text-2">
             {wedding?.title ?? ""}{count !== null && wedding ? <span className="tnum text-text-3"> · {fmt.n(count)}장</span> : null}
           </span>

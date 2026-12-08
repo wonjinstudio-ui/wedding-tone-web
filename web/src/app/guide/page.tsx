@@ -169,7 +169,7 @@ export default function GuidePage() {
             <Two>
               <div>
                 <Steps items={[
-                  [<>결혼식 목록에서 <b>+ 새 결혼식</b>을 눌러요.</>, "이름은 알아보기 쉬우면 돼요. 예: 12/6 김지수·박도윤 본식"],
+                  [<><b>내 결혼식</b>에서 <b>+ 새 결혼식</b>을 눌러요.</>, "이름은 알아보기 쉬우면 돼요. 예: 12/6 김지수·박도윤 본식"],
                   [<>촬영 폴더를 화면에 <b>끌어다 놓아요.</b></>, "JPG만 골라서 올라가요. RAW는 올라가지 않아요."],
                   [<>다 올라가면 <b>분석 시작</b>을 눌러요.</>, "올리는 동안은 이 창을 열어 두세요."],
                 ]} />
@@ -188,7 +188,7 @@ export default function GuidePage() {
 
           {/* 2 사진 분석 */}
           <Section id="s2" step="2단계" title="사진 분석: 기다리는 동안 창을 닫아도 돼요">
-            <Body>한톤이 사진을 살펴보고 <b>같은 빛에서 찍힌 사진끼리 &apos;장면&apos;으로 묶어요.</b> 신부 대기실, 본식 홀, 야외처럼요. 보통 5~15분 걸리고, 창을 닫아도 계속돼요. 결혼식 목록에서 진행 상황을 볼 수 있어요.</Body>
+            <Body>한톤이 사진을 살펴보고 <b>같은 빛에서 찍힌 사진끼리 &apos;장면&apos;으로 묶어요.</b> 신부 대기실, 본식 홀, 야외처럼요. 보통 5~15분 걸리고, 창을 닫아도 계속돼요. &apos;내 결혼식&apos;에서 진행 상황을 볼 수 있어요.</Body>
             <div className="mt-5 grid grid-cols-2 gap-3 rounded-[18px] bg-panel p-5 text-[13px] shadow-card sm:grid-cols-4">
               <div><b className="text-success-fg">✓</b> 사진 받기</div>
               <div><b className="text-success-fg">✓</b> 사진 밝기 재기</div>
@@ -309,7 +309,7 @@ export default function GuidePage() {
                 [<><b>결제하고 다운로드</b>를 누르면 파일을 만들어 ZIP으로 드려요.</>, COPY.output],
               ]} />
               <Tip className="mt-0 lg:mt-[18px]">
-                <b>{COPY.trial}</b><br />{COPY.noPay}<br /><br />{COPY.retention} 날짜는 결혼식 목록에 나와요.
+                <b>{COPY.trial}</b><br />{COPY.noPay}<br /><br />{COPY.retention} 날짜는 &apos;내 결혼식&apos;에 나와요.
               </Tip>
             </Two>
           </Section>
@@ -322,7 +322,7 @@ export default function GuidePage() {
                   [<>다운로드 화면 아래 <b>신랑·신부에게 보내기</b>에서 <b>고를 장수</b>를 정해요.</>, "예: 앨범에 들어갈 30장"],
                   [<><b>링크 만들기</b> → <b>보낼 문장 복사</b> → 카카오톡으로 보내요.</>, "링크와 비밀번호 4자리가 함께 복사돼요."],
                   [<>신랑·신부는 휴대폰으로 열고 마음에 드는 사진에 <b>♥</b>, 고쳐 줬으면 하는 점은 <b>메모</b>로 남겨요.</>],
-                  [<>다 고르면 신랑·신부가 <b>다 골랐어요</b>를 눌러요.</>, "작가님 결혼식 목록에 \"신랑·신부 셀렉 완료 · 30장\"이 떠요."],
+                  [<>다 고르면 신랑·신부가 <b>다 골랐어요</b>를 눌러요.</>, "작가님의 '내 결혼식'에 \"신랑·신부 셀렉 완료 · 30장\"이 떠요."],
                 ]} />
                 <Tip>신랑·신부가 다시 고치고 싶어 하면 <b>셀렉 다시 열기</b>를 누르세요.</Tip>
               </div>

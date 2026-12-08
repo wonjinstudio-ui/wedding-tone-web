@@ -22,8 +22,8 @@ export function OuterShell({ children, active, width = "narrow", themeToggle = t
     <div className="min-h-screen bg-page text-text">
       <header className="sticky top-0 z-30 border-b border-line bg-page/85 backdrop-blur-md">
         <nav className={cn("mx-auto flex h-[60px] items-center gap-7 px-6", box)} aria-label="주 메뉴">
-          <Link href={signedIn ? LIST : "/"} aria-label={signedIn ? "결혼식 목록으로" : "한톤 처음 화면"} className="mr-2"><Logo /></Link>
-          <NavLink href={LIST} on={active === "weddings"}>결혼식</NavLink>
+          <Link href={signedIn ? LIST : "/"} aria-label={signedIn ? "내 결혼식으로" : "한톤 처음 화면"} className="mr-2"><Logo /></Link>
+          <NavLink href={LIST} on={active === "weddings"}>내 결혼식</NavLink>
           <NavLink href="/guide" on={active === "guide"}>사용 설명서</NavLink>
           <span className="flex-1" />
           <AccountMenu themeToggle={themeToggle} />

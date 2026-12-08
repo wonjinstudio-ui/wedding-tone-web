@@ -56,7 +56,7 @@ export default function Weddings() {
     <OuterShell active="weddings">
       <div className="flex flex-wrap items-end justify-between gap-6 pt-12">
         <div>
-          <h1 className="text-[34px] font-bold leading-tight tracking-[-0.03em] sm:text-[40px]">결혼식</h1>
+          <h1 className="text-[34px] font-bold leading-tight tracking-[-0.03em] sm:text-[40px]">내 결혼식</h1>
           <p className="mt-2 text-[16px] text-text-2">{weddings.length > 0 || loading ? "이어서 보정하거나, 끝난 결혼식을 다운로드하세요." : "결혼식 한 건씩 사진을 올려 톤과 밝기를 맞춰요."}</p>
         </div>
         {weddings.length > 0 && <Button className="h-11 rounded-xl px-5 text-[15px]" onClick={newWedding}>+ 새 결혼식</Button>}
@@ -72,7 +72,7 @@ export default function Weddings() {
         <div className="py-16 text-sm text-text-3">불러오는 중…</div>
       ) : list.isError ? (
         <div className="mt-7 rounded-[18px] bg-panel p-8 shadow-card">
-          <p className="text-[15px]">결혼식 목록을 불러오지 못했어요.</p>
+          <p className="text-[15px]">내 결혼식을 불러오지 못했어요.</p>
           <Button variant="outline" className="mt-4" onClick={() => list.refetch()}>다시 시도</Button>
         </div>
       ) : weddings.length === 0 ? (
