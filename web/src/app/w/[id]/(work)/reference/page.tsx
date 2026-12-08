@@ -1,6 +1,6 @@
 "use client";
-// ⑤ 기준 컷 보정: 왼쪽 조명 구역 · 가운데 사진 · 오른쪽 슬라이더 9개 · 아래 같은 구역 미리보기. DESIGN.md 12절
-// 키보드: ↑↓ 조정할 항목 고르기(테두리) · ←→ 값 바꾸기(Shift ×5)
+// ⑤ 기준 사진(2026-12-08 개편, 설계 3-3): 왼쪽 미리보기·장면 목록 · 가운데 한 장/전후 비교 · 오른쪽 히스토그램·슬라이더(빛·색·마무리) · 아래 같은 장면 미리보기
+// 키보드: ↑↓ 조정할 항목 고르기(테두리) · ←→ 값 바꾸기(Shift ×5) · W 흰색 찍기 · Space 원본 · Z 확대. DESIGN.md 12절
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -10,18 +10,22 @@ import { toast } from "sonner";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { DesktopOnly } from "@/components/app/work-shell";
+import { DesktopOnly, WorkLayout, WorkNext } from "@/components/app/work-shell";
 import { PendingBadge, PhotoStage, isTyping, useHoldSpace } from "@/components/app/photo-stage";
-import { REF_SLIDERS, SliderRow } from "@/components/app/slider-row";
-import { Kbd, LoadError, PanelLabel } from "@/components/app/bits";
+import { REF_GROUPS, REF_SLIDERS, SliderRow } from "@/components/app/slider-row";
+import { Kbd, LoadError, PanelLabel, PhotoBadge, Segmented } from "@/components/app/bits";
+import { PhotoInfo } from "@/components/app/histogram";
 import { api, ApiError, renderUrl, type Settings, type Zone } from "@/lib/api";
 import { usePreview } from "@/lib/preview";
 import { useAccountPrefs, zoneColor } from "@/lib/hooks";
 
-// 구역마다 다른 빛 값(노출·색온도·틴트)은 빼고, 작가 스타일 값만 다른 구역에서 가져옴 (2026-11-23 페르소나 피드백)
+// 장면(코드 이름 zone)마다 다른 빛 값(노출·색온도·틴트)은 빼고, 작가 스타일 값만 다른 장면에서 가져옴 (2026-11-23 페르소나 피드백)
 // 2026-11-24(페르소나 4차): 하이라이트·섀도는 장면마다 다른 값이라 빼고 진짜 스타일 값만(역광 구역의 섀도 +15가 밤 장면에 따라가던 문제)
 const STYLE_KEYS = ["contrast", "saturation", "sharpen", "vignette"] as const;
 const STYLE_TEXT = "대비·채도·샤프닝·비네팅";
+
+/** 장면의 빛을 한마디로(찍힌 색온도 기준) */
+const lightText = (k: number) => (k < 3600 ? "따뜻한 조명" : k < 4600 ? "살짝 따뜻한 빛" : k < 5800 ? "낮 빛" : "차가운 빛(그늘·흐림)");
 
 const base = (z: Zone): Settings => ({ exposure: 0, temp: Math.round(z.ref_cct || z.cct || 5000), tint: 0, contrast: 0, highlights: 0, shadows: 0, saturation: 0, sharpen: 0, vignette: 0 });
 
@@ -33,13 +37,11 @@ export default function ReferencePage() {
   const zones = useMemo(() => zq.data ?? [], [zq.data]);
   const [curRaw, setCur] = useState(0);
   const [edits, setEdits] = useState<Record<number, Settings>>({});
-  const [left, setLeft] = useState(true), [right, setRight] = useState(true);
   const [pick, setPick] = useState(false);
+  const [view, setView] = useState<"one" | "compare">("one");
   const [saving, setSaving] = useState(false);
   const [picking, setPicking] = useState(false);     // 화이트 밸런스 스포이트 모드(W)
   const held = useHoldSpace();
-  useHotkeys("bracketleft", () => setLeft((v) => !v));
-  useHotkeys("bracketright", () => setRight((v) => !v));
   useHotkeys("w", () => setPicking((v) => !v));
   useHotkeys("escape", () => setPicking(false));
 
@@ -52,13 +54,15 @@ export default function ReferencePage() {
   const set = (k: keyof Settings, v: number) => z && S && setEdits((e) => ({ ...e, [z.zone]: { ...S, [k]: v } }));
   const { url, pending } = usePreview(id, z?.ref ?? null, { settings: S ?? undefined, edge: 1600 });
 
-  // 같은 구역 사진(아래 줄): 슬라이더를 놓았을 때만 다시 그림
+  // 같은 장면 사진(아래 줄): 슬라이더를 놓았을 때만 다시 그림. 기준 사진 파일 이름(촬영 정보용)도 여기서
   const strip = useQuery({
-    queryKey: ["strip", id, z?.zone], enabled: !!z,
+    queryKey: ["strip", id, z?.zone, z?.ref], enabled: !!z,
     queryFn: async () => {
       const r = await api.photos(id, { zone: z!.zone, limit: 1000 });
-      const others = r.items.filter((p) => !p.is_ref);
-      return Array.from({ length: Math.min(7, others.length) }, (_, i) => others[Math.floor((i * others.length) / Math.min(7, others.length))].id);
+      const others = r.items.filter((p) => p.id !== z!.ref);
+      const n = Math.min(10, others.length);
+      return { refName: r.items.find((p) => p.id === z!.ref)?.name ?? null,
+        ids: Array.from({ length: n }, (_, i) => others[Math.floor((i * others.length) / n)].id) };
     },
   });
   // 슬라이더를 놓았을 때의 값으로만 아래 줄을 다시 그림(움직이는 동안은 그대로)
@@ -110,7 +114,7 @@ export default function ReferencePage() {
   }, [z, S, act, pick]);
   useEffect(() => () => { if (snapTimer.current) clearTimeout(snapTimer.current); }, []);
 
-  // 화이트 밸런스 스포이트: 누른 자리가 흰색이 되는 색온도·틴트를 엔진에서 받아 슬라이더에 넣음(저장은 '기준으로 저장'에서)
+  // 흰색 찍기: 누른 자리가 흰색이 되는 색온도·틴트를 엔진에서 받아 슬라이더에 넣음(저장은 '저장하고 다음 장면'에서)
   async function pickWhite(x: number, y: number, pure = false) {
     if (!z || !S) return;
     setPicking(false);
@@ -126,7 +130,7 @@ export default function ReferencePage() {
       if (r.shaded) toast.warning(`이 사진의 다른 흰 부분보다 어두운 곳이에요(그늘·다른 빛일 수 있어요). 차갑게 잡혔으면 빛을 정면으로 받은 흰 부분을 다시 찍어 주세요 · 색온도 ${r.temp}K · 틴트 ${sign(r.tint)}`);
       else if (r.limited) toast.warning(`슬라이더 끝까지 맞췄어요(정확히는 ${r.exact.temp}K · 틴트 ${r.exact.tint}). 찍은 곳이 흰색이 맞는지 확인해 주세요`);
       else toast(`찍은 곳을 ${what} 맞췄어요 · 색온도 ${r.temp}K · 틴트 ${sign(r.tint)}${pure ? "" : " · 흰 벽·종이처럼 순백이면 Shift를 누르고 누르기"}`);
-    } catch (x) { toast.error(x instanceof ApiError ? x.message : "화이트 밸런스를 맞추지 못했어요"); }
+    } catch (x) { toast.error(x instanceof ApiError ? x.message : "흰색을 맞추지 못했어요"); }
   }
 
   async function save() {
@@ -136,8 +140,8 @@ export default function ReferencePage() {
       await api.saveReference(id, z.zone, S);
       await qc.invalidateQueries({ queryKey: ["zones", id] });
       setEdits((e) => { const n = { ...e }; delete n[z.zone]; return n; });
-      // 다음 구역은 0에서 시작(2026-11-25 직접 시험: 구역 1 값이 구역 2로 따라와 헷갈림 — 예전엔 스타일 값을 자동으로 넣었음).
-      // 같은 스타일을 쓰고 싶으면 '구역 N 스타일 값 가져오기' 버튼으로 직접 가져옴
+      // 다음 장면은 0에서 시작(2026-11-25 직접 시험: 앞 장면 값이 따라와 헷갈림 — 예전엔 스타일 값을 자동으로 넣었음).
+      // 같은 스타일을 쓰고 싶으면 '장면 N 보정값 불러오기' 버튼으로 직접 가져옴
       const nextIdx = zones.findIndex((x, i) => i !== cur && !x.settings);
       if (nextIdx >= 0) setCur(nextIdx);
     } catch (x) { toast.error(x instanceof ApiError ? x.message : "저장하지 못했어요"); }
@@ -156,111 +160,179 @@ export default function ReferencePage() {
   const allSaved = zones.length > 0 && zones.every((x) => x.settings);
 
   if (zq.isError) return <LoadError message={zq.error instanceof ApiError ? zq.error.message : undefined} onRetry={() => zq.refetch()} />;
+  const savedCount = zones.filter((x) => x.settings).length;
+  const beforeUrl = z ? renderUrl(id, z.ref, { mode: "before" }) : null;
+  const onPick = picking ? pickWhite : undefined;
+  const sliderIndex = (key: string) => REF_SLIDERS.findIndex((d) => d.key === key);
+
+  const left = (
+    <div className="space-y-5 p-4">
+      <section>
+        <PanelLabel>미리보기</PanelLabel>
+        <div className="mt-2 aspect-[3/2] overflow-hidden rounded-md bg-canvas">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {url && <img src={url} alt="" className="size-full object-contain" />}
+        </div>
+      </section>
+      <section>
+        <div className="flex items-baseline justify-between">
+          <PanelLabel>장면</PanelLabel>
+          <span className="text-[11px] text-text-3 tnum">{savedCount} / {zones.length} 저장됨</span>
+        </div>
+        <ul className="-mx-2 mt-1.5">
+          {zones.map((x, i) => (
+            <li key={x.zone}>
+              <button onClick={() => setCur(i)} aria-current={i === cur}
+                className={cn("flex w-full items-center gap-3 rounded-md px-2 py-1.5 text-left hover:bg-hover", i === cur && "bg-raised")}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={renderUrl(id, x.ref, { mode: "ref", edge: 160, v: JSON.stringify(x.settings) })} alt="" className="h-9 w-[54px] shrink-0 rounded-[3px] bg-canvas object-cover" />
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-1.5 text-[13px] font-medium">
+                    <span aria-hidden className="size-2 rounded-full" style={{ background: zoneColor(x.zone) }} />장면 {x.zone + 1}
+                  </span>
+                  <span className="block truncate text-[11.5px] text-text-3 tnum">{lightText(x.cct)} · {x.n.toLocaleString("ko-KR")}장</span>
+                </span>
+                {x.settings ? <Check aria-label="저장됨" className="size-3.5 shrink-0 text-success-fg" /> : null}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section className="rounded-lg bg-raised p-3">
+        <h3 className="text-[12.5px] font-semibold">기준 사진이란?</h3>
+        <p className="mt-1 text-[12px] leading-relaxed text-text-2">
+          같은 빛 아래에서 찍힌 사진 묶음을 <b className="font-semibold text-text">장면</b>이라고 해요. 장면마다 기준 사진 한 장을 보정하면, 그 값이 같은 장면 사진의 출발점이 돼요.
+        </p>
+      </section>
+      <button onClick={() => setPick(true)} disabled={!z}
+        className="flex w-full items-center gap-2 rounded-lg border border-line px-3 py-2 text-left text-[13px] text-text-2 hover:bg-hover hover:text-text disabled:opacity-50">
+        <ImageIcon className="size-4 shrink-0" />다른 사진을 기준으로 바꾸기
+      </button>
+    </div>
+  );
+
+  const toolbar = (
+    <>
+      <span className="flex items-center gap-2 font-medium text-text">
+        {z && <span aria-hidden className="size-2 rounded-full" style={{ background: zoneColor(z.zone) }} />}
+        {z ? `장면 ${z.zone + 1} · 기준 사진` : "기준 사진"}
+      </span>
+      {url && pending && <PendingBadge />}
+      <span className="flex-1" />
+      <Segmented ariaLabel="보기" value={view} onChange={setView} options={[{ value: "one", label: "한 장" }, { value: "compare", label: "전후 비교" }]} />
+      <span className="flex-1" />
+      <span className="flex items-center gap-1.5 text-text-3"><Kbd>Space</Kbd> 누르고 있으면 원본 · <Kbd>Z</Kbd> 확대 · <Kbd>W</Kbd> 흰색 찍기</span>
+    </>
+  );
+
+  const center = (
+    <>
+      {view === "one" ? (
+        <PhotoStage src={url} beforeSrc={beforeUrl} showBefore={held} onPick={onPick} label="기준 사진" />
+      ) : (
+        <div className="grid h-full grid-cols-2">
+          <div className="relative min-w-0 border-r border-line/60">
+            <PhotoStage src={beforeUrl} label="원본" />
+            <span className="pointer-events-none absolute left-4 top-4 rounded bg-black/70 px-2 py-1 text-xs font-semibold text-white">원본</span>
+          </div>
+          <div className="relative min-w-0">
+            <PhotoStage src={url} beforeSrc={beforeUrl} showBefore={held} onPick={onPick} label="보정" />
+            {!held && <span className="pointer-events-none absolute left-4 top-4 rounded bg-black/70 px-2 py-1 text-xs font-semibold text-white">보정</span>}
+          </div>
+        </div>
+      )}
+      {picking && (
+        <p role="status" className="pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 rounded-md bg-black/75 px-3 py-1.5 text-sm text-white">
+          흰색 찍기: 흰 드레스·흰 벽처럼 원래 흰 곳을 누르세요 · <Kbd>Shift</Kbd>+누르기 순백 · <Kbd>Esc</Kbd> 취소
+        </p>
+      )}
+    </>
+  );
+
+  const right = (
+    <div className="flex h-full flex-col">
+      <div className="flex-1 space-y-5 overflow-y-auto p-4">
+        <PhotoInfo id={id} name={strip.data?.refName ?? null} src={url} />
+        <div className="flex items-center justify-between">
+          <p className="text-[12px] text-text-3">이 값이 같은 장면 사진의 출발점이 돼요.</p>
+          {dirty && <span className="shrink-0 text-xs text-warn-fg">저장 안 함</span>}
+        </div>
+        {z && S && REF_GROUPS.map((g) => (
+          <section key={g.label}>
+            <PanelLabel className="mb-1">{g.label}</PanelLabel>
+            <div>
+              {g.items.map((d) => {
+                const i = sliderIndex(d.key);
+                return (
+                  <SliderRow key={d.key} active={i === act} onSelect={() => setAct(() => i)} def={d.key === "temp" ? { ...d, center: base(z).temp ?? 5000 } : d}
+                    value={val(d.key as keyof Settings)} reset={(base(z)[d.key as keyof Settings] as number) ?? 0}
+                    onChange={(v) => set(d.key as keyof Settings, v)} onCommit={() => z && S && setSnap({ zone: z.zone, s: { ...S } })} />
+                );
+              })}
+            </div>
+          </section>
+        ))}
+        <p className="text-[11.5px] text-text-3"><Kbd>↑</Kbd><Kbd>↓</Kbd> 항목 고르기 · <Kbd>←</Kbd><Kbd>→</Kbd> 값 · <Kbd>Shift</Kbd> 크게</p>
+        <div className="space-y-2">
+          <button onClick={() => setPicking((v) => !v)} aria-pressed={picking}
+            className={cn("block w-full rounded-lg border px-3 py-2 text-left text-[13px] hover:bg-hover", picking ? "border-text text-text" : "border-line text-text-2")}>
+            <span className="flex items-center justify-between">흰색 찍기 <Kbd>W</Kbd></span>
+            <span className="mt-0.5 block text-[11.5px] leading-snug text-text-3">사진에서 원래 흰 곳(드레스·벽)을 누르면 그곳이 흰색이 되게 색온도·틴트를 맞춰요. 드레스는 아이보리로 보고 아주 살짝 따뜻하게, Shift를 누르고 누르면 순백</span>
+          </button>
+          {src && srcDiffers && (
+            <button onClick={copyStyle} className="block w-full rounded-lg border border-line px-3 py-2 text-left text-[13px] text-text-2 hover:bg-hover hover:text-text">
+              장면 {src.zone + 1} 보정값 불러오기
+              <span className="mt-0.5 block text-[11.5px] text-text-3">{STYLE_TEXT}만 (노출·색온도·하이라이트·섀도는 이 장면 그대로)</span>
+            </button>
+          )}
+          {past && pastDiffers && (
+            <button onClick={() => applyStyle(past.values)} className="block w-full rounded-lg border border-line px-3 py-2 text-left text-[13px] text-text-2 hover:bg-hover hover:text-text">
+              지난 보정값 불러오기
+              <span className="mt-0.5 block text-[11.5px] text-text-3">‘{past.title}’의 {STYLE_TEXT} (노출·색온도·하이라이트·섀도는 이 장면 그대로)</span>
+            </button>
+          )}
+        </div>
+      </div>
+      <div className="space-y-2 border-t border-line p-4">
+        <Button className="h-10 w-full text-[14px]" variant={z?.settings && !dirty ? "secondary" : "default"} onClick={save} disabled={saving || !z || (!!z.settings && !dirty)}>
+          {z?.settings && !dirty ? "✓ 저장됨" : zones.some((x, i) => i !== cur && !x.settings) ? "저장하고 다음 장면 →" : "저장하기"}
+        </Button>
+        <Button variant="ghost" className="h-8 w-full text-text-2" disabled={!dirty}
+          onClick={() => z && setEdits((e) => { const n = { ...e }; delete n[z.zone]; return n; })}>되돌리기</Button>
+      </div>
+    </div>
+  );
+
+  const stripEl = (
+    <div>
+      <div aria-hidden className="h-1" style={{ background: z ? zoneColor(z.zone) : undefined }} />
+      <div className="flex h-[82px] items-center gap-1.5 overflow-x-auto px-3" aria-label="같은 장면 미리보기">
+        <span className="w-[72px] shrink-0 text-[11.5px] leading-tight text-text-3">같은 장면에<br />적용하면</span>
+        {z && stripS && strip.data?.ids.map((pid) => <StripThumb key={pid} id={id} pid={pid} settings={stripS} />)}
+      </div>
+    </div>
+  );
+
+  const status = (
+    <>
+      {z && <span>장면 {z.zone + 1} / {zones.length}</span>}
+      {strip.data?.refName && <span>기준 사진 {strip.data.refName}</span>}
+      <span>{savedCount} / {zones.length} 장면 저장됨</span>
+    </>
+  );
+
   return (
     <DesktopOnly>
-      <div className="grid h-full" style={{ gridTemplateColumns: `${left ? 240 : 0}px 1fr ${right ? 300 : 0}px`, gridTemplateRows: "1fr 112px" }}>
-        {/* 왼쪽: 조명 구역 */}
-        <aside className={cn("row-span-2 overflow-y-auto border-r border-line bg-panel", !left && "hidden")} aria-label="조명 구역">
-          <div className="px-4 pb-2 pt-4">
-            <PanelLabel>조명 구역</PanelLabel>
-            <p className="mt-1 text-xs text-text-3">구역마다 기준 컷 한 장을 보정해요</p>
-          </div>
-          <ul className="px-2 pb-4">
-            {zones.map((x, i) => (
-              <li key={x.zone}>
-                <button onClick={() => setCur(i)} aria-current={i === cur}
-                  className={cn("flex w-full items-center gap-3 rounded-sm p-2 text-left hover:bg-hover", i === cur && "bg-raised")}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={renderUrl(id, x.ref, { mode: "ref", edge: 160, v: JSON.stringify(x.settings) })} alt="" className="h-10 w-14 shrink-0 rounded-[2px] bg-canvas object-cover" />
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-center gap-1.5 text-sm font-medium">
-                      <span aria-hidden className="size-2 rounded-full" style={{ background: zoneColor(x.zone) }} />구역 {x.zone + 1}
-                    </span>
-                    <span className="block text-xs text-text-3 tnum">{x.n.toLocaleString("ko-KR")}장 · 약 {Math.round(x.cct / 100) * 100}K</span>
-                  </span>
-                  {x.settings ? <Check aria-label="저장됨" className="size-3.5 text-text-2" /> : null}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </aside>
-
-        {/* 가운데: 사진 */}
-        <section className="relative min-h-0" aria-label="기준 컷">
-          <PhotoStage src={url} beforeSrc={z ? renderUrl(id, z.ref, { mode: "before" }) : null} showBefore={held}
-            onPick={picking ? pickWhite : undefined}
-            badge={z && <span className="flex items-center gap-2 text-xs text-text-3">{url && pending && <PendingBadge />}구역 {z.zone + 1} · 기준 컷</span>} />
-          {picking && <p role="status" className="pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 rounded bg-black/75 px-3 py-1.5 text-sm text-white">스포이트: 흰 드레스·흰 벽처럼 원래 흰 곳을 누르세요 · <Kbd>Shift</Kbd>+누르기 순백 · <Kbd>Esc</Kbd> 취소</p>}
-          <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 whitespace-nowrap text-xs text-text-3">
-            <Kbd>Space</Kbd> 누르는 동안 원본 · <Kbd>Z</Kbd> 확대 · <Kbd>W</Kbd> 스포이트
-          </div>
-        </section>
-
-        {/* 오른쪽: 슬라이더 */}
-        <aside className={cn("row-span-2 flex flex-col border-l border-line bg-panel", !right && "hidden")} aria-label="보정값">
-          <div className="flex-1 overflow-y-auto px-4 pt-4">
-            <div className="flex items-center justify-between">
-              <PanelLabel>기준 컷 보정</PanelLabel>
-              {dirty && <span className="text-xs text-warn-fg">저장 안 함</span>}
-            </div>
-            <p className="mt-1 text-xs text-text-3">이 값이 같은 구역 사진의 출발점이 돼요.</p>
-            <p className="mt-1 text-xs text-text-3"><Kbd>↑</Kbd><Kbd>↓</Kbd> 항목 고르기 · <Kbd>←</Kbd><Kbd>→</Kbd> 값 · <Kbd>Shift</Kbd> 크게</p>
-            <div className="mt-3 divide-y divide-line/60">
-              {z && S && REF_SLIDERS.map((d, i) => (
-                <SliderRow key={d.key} active={i === act} onSelect={() => setAct(() => i)} def={d.key === "temp" ? { ...d, center: base(z).temp ?? 5000 } : d}
-                  value={val(d.key as keyof Settings)} reset={(base(z)[d.key as keyof Settings] as number) ?? 0}
-                  onChange={(v) => set(d.key as keyof Settings, v)} onCommit={() => z && S && setSnap({ zone: z.zone, s: { ...S } })} />
-              ))}
-            </div>
-            {src && srcDiffers && (
-              <button onClick={copyStyle} className="mt-4 block w-full rounded-lg border border-line px-3 py-2 text-left text-sm text-text-2 hover:bg-hover hover:text-text">
-                구역 {src.zone + 1} 스타일 값 가져오기
-                <span className="mt-0.5 block text-xs text-text-3">{STYLE_TEXT} (노출·색온도·하이라이트·섀도는 그대로)</span>
-              </button>
-            )}
-            {past && pastDiffers && (
-              <button onClick={() => applyStyle(past.values)} className="mt-4 block w-full rounded-lg border border-line px-3 py-2 text-left text-sm text-text-2 hover:bg-hover hover:text-text">
-                지난 결혼식 스타일 값 가져오기
-                <span className="mt-0.5 block text-xs text-text-3">‘{past.title}’의 {STYLE_TEXT} (노출·색온도·하이라이트·섀도는 그대로)</span>
-              </button>
-            )}
-            <button onClick={() => setPicking((v) => !v)} aria-pressed={picking}
-              className={cn("mt-4 block w-full rounded-lg border px-3 py-2 text-left text-sm hover:bg-hover", picking ? "border-text text-text" : "border-line text-text-2")}>
-              화이트 밸런스 스포이트 <Kbd>W</Kbd>
-              <span className="mt-0.5 block text-xs text-text-3">사진에서 원래 흰 곳(드레스·벽)을 누르면 그곳이 흰색이 되게 색온도·틴트를 맞춰요. 드레스는 아이보리로 보고 아주 살짝 따뜻하게, Shift를 누르고 누르면 순백</span>
-            </button>
-          </div>
-          <div className="space-y-2 border-t border-line p-4">
-            <Button className="h-10 w-full text-[15px]" variant={z?.settings && !dirty ? "secondary" : "default"} onClick={save} disabled={saving || !z || (!!z.settings && !dirty)}>
-              {z?.settings && !dirty ? "✓ 저장됨" : `구역 ${z ? z.zone + 1 : ""} 기준으로 저장`}
-            </Button>
-            <div className="flex gap-2">
-              <Button variant="ghost" className="h-9 flex-1 text-text-2" disabled={!dirty}
-                onClick={() => z && setEdits((e) => { const n = { ...e }; delete n[z.zone]; return n; })}>되돌리기</Button>
-              {allSaved && (
-                <Button variant="outline" className="h-9 flex-1" onClick={() => router.push(`/w/${id}/fixes`)}>손보정으로 →</Button>
-              )}
-            </div>
-            <p className="text-xs text-text-3 tnum">{zones.filter((x) => x.settings).length} / {zones.length} 구역 저장됨</p>
-          </div>
-        </aside>
-
-        {/* 아래: 같은 구역 사진에 옮겨질 모습 */}
-        <section className="flex min-w-0 items-center gap-2 overflow-x-auto border-t border-line bg-panel px-3" aria-label="같은 구역 미리보기">
-          {/* 2026-11-25 직접 시험: 기준 컷 바꾸기는 오른쪽 조정 메뉴가 아니라 사진 줄에서(줄 맨 앞 — 끝에 두면 좁은 화면에서 가려짐) */}
-          <button onClick={() => setPick(true)} disabled={!z}
-            className="flex h-[84px] w-[104px] shrink-0 flex-col items-center justify-center gap-1 rounded-[2px] border border-dashed border-line text-xs text-text-2 hover:border-text-2 hover:bg-hover hover:text-text">
-            <ImageIcon className="size-4" />기준 컷 바꾸기
-          </button>
-          <span className="w-16 shrink-0 text-xs leading-tight text-text-3">같은 구역에<br />옮기면</span>
-          {z && stripS && strip.data?.map((pid) => <StripThumb key={pid} id={id} pid={pid} settings={stripS} />)}
-        </section>
-      </div>
+      <WorkNext>
+        <Button className="h-8 rounded-lg px-3.5 text-[13px]" disabled={!allSaved} onClick={() => router.push(`/w/${id}/fixes`)}
+          title={allSaved ? undefined : "장면마다 기준 사진을 저장하면 넘어갈 수 있어요"}>다음: 직접 맞추기 →</Button>
+      </WorkNext>
+      <WorkLayout left={left} toolbar={toolbar} center={center} right={right} strip={stripEl} status={status} />
 
       <Dialog open={pick} onOpenChange={setPick}>
-        <DialogContent className="theme-work rounded-md bg-popover text-text sm:max-w-3xl">
+        <DialogContent className="rounded-xl bg-panel text-text sm:max-w-3xl">
           <DialogHeader>
-            <DialogTitle>구역 {z ? z.zone + 1 : ""}의 다른 사진을 기준으로</DialogTitle>
+            <DialogTitle>장면 {z ? z.zone + 1 : ""}의 다른 사진을 기준으로</DialogTitle>
             <DialogDescription className="text-text-2">빛이 가장 대표적인 사진을 고르세요. 보정값은 그대로 가져가요.</DialogDescription>
           </DialogHeader>
           {z && <Candidates id={id} zone={z.zone} current={z.ref} onPick={changeRef} />}
@@ -273,7 +345,7 @@ export default function ReferencePage() {
 function StripThumb({ id, pid, settings }: { id: string; pid: number; settings: Settings }) {
   const { url } = usePreview(id, pid, { settings, edge: 320 });
   return (
-    <div className="h-[84px] w-[126px] shrink-0 overflow-hidden rounded-[2px] bg-canvas">
+    <div className="h-[66px] w-[99px] shrink-0 overflow-hidden rounded-[4px] bg-canvas">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {url && <img src={url} alt="" className="h-full w-full object-cover" />}
     </div>
@@ -290,7 +362,7 @@ function Candidates({ id, zone, current, onPick }: { id: string; zone: number; c
             pid === current && "outline outline-2 outline-text")}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={renderUrl(id, pid, { mode: "before", edge: 360 })} alt="" className="h-full w-full object-cover" />
-          {pid === current && <span className="absolute left-1.5 top-1.5 rounded bg-black/70 px-1.5 py-0.5 text-[11px] font-semibold text-white">지금 기준</span>}
+          {pid === current && <span className="absolute left-1.5 top-1.5"><PhotoBadge kind="ref" /></span>}
         </button>
       ))}
     </div>

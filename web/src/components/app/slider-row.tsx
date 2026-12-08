@@ -63,14 +63,22 @@ export function SliderRow({ def, value, onChange, onCommit, reset, active, onSel
 
 export const sign = (v: number, d = 0) => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(d);
 
-export const REF_SLIDERS: SliderDef[] = [
-  { key: "exposure", label: "노출", min: -3, max: 3, step: 0.05, fmt: (v) => sign(v, 2), unit: "EV" },
-  { key: "temp", label: "색온도", min: 2500, max: 8000, step: 50, fmt: (v) => String(Math.round(v)), unit: "K" },
-  { key: "tint", label: "틴트", min: -50, max: 50, step: 1, fmt: (v) => sign(v) },
-  { key: "contrast", label: "대비", min: -50, max: 50, step: 1, fmt: (v) => sign(v) },
-  { key: "highlights", label: "하이라이트", min: -100, max: 100, step: 1, fmt: (v) => sign(v) },
-  { key: "shadows", label: "섀도", min: -100, max: 100, step: 1, fmt: (v) => sign(v) },
-  { key: "saturation", label: "채도", min: -50, max: 50, step: 1, fmt: (v) => sign(v) },
-  { key: "sharpen", label: "샤프닝", min: 0, max: 100, step: 1, fmt: (v) => String(Math.round(v)) },
-  { key: "vignette", label: "비네팅", min: -100, max: 100, step: 1, fmt: (v) => sign(v) },   // 라이트룸처럼 − = 가장자리 어둡게
+// 기준 사진 슬라이더: 빛 · 색 · 마무리 묶음(2026-12-08 개편). 키보드 ↑↓도 이 순서
+export const REF_GROUPS: { label: string; items: SliderDef[] }[] = [
+  { label: "빛", items: [
+    { key: "exposure", label: "노출", min: -3, max: 3, step: 0.05, fmt: (v) => sign(v, 2), unit: "EV" },
+    { key: "contrast", label: "대비", min: -50, max: 50, step: 1, fmt: (v) => sign(v) },
+    { key: "highlights", label: "하이라이트", min: -100, max: 100, step: 1, fmt: (v) => sign(v) },
+    { key: "shadows", label: "섀도", min: -100, max: 100, step: 1, fmt: (v) => sign(v) },
+  ] },
+  { label: "색", items: [
+    { key: "temp", label: "색온도", min: 2500, max: 8000, step: 50, fmt: (v) => String(Math.round(v)), unit: "K" },
+    { key: "tint", label: "틴트", min: -50, max: 50, step: 1, fmt: (v) => sign(v) },
+    { key: "saturation", label: "채도", min: -50, max: 50, step: 1, fmt: (v) => sign(v) },
+  ] },
+  { label: "마무리", items: [
+    { key: "sharpen", label: "샤프닝", min: 0, max: 100, step: 1, fmt: (v) => String(Math.round(v)) },
+    { key: "vignette", label: "비네팅", min: -100, max: 100, step: 1, fmt: (v) => sign(v) },   // 라이트룸처럼 − = 가장자리 어둡게
+  ] },
 ];
+export const REF_SLIDERS: SliderDef[] = REF_GROUPS.flatMap((g) => g.items);

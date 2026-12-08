@@ -1,5 +1,6 @@
 "use client";
-// 흔들림 의심 보기(전체 확인에서 여는 화면): 흔들림·초점 의심 사진을 같은 연사의 비교 컷과 나란히(+같은 사람 얼굴 확대). X 빼기 · Enter 남기기.
+// 흔들린 것 같은 사진 보기(전체 확인의 '골라 보기'에서 여는 화면): 같은 연사의 비교 사진과 나란히(+같은 사람 얼굴 확대). X 제외 · Enter 남기기.
+// 2026-12-08 개편: 작업 화면 틀(WorkLayout) 안 보기로, 말은 설계 4절.
 // 2026-11-23: 예전 '1차 셀렉' 단계였으나 판정 정확도(약 25%)가 낮아 단계에서 빼고 선택 화면으로.
 // 자동으로 빼지 않는다(엔진 정확도 약 25%, README 2026-11-23) — 작가가 빠르게 판단하도록 돕기만.
 import { useParams, useRouter } from "next/navigation";
@@ -8,10 +9,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
-import { DesktopOnly } from "@/components/app/work-shell";
+import { DesktopOnly, WorkLayout, WorkNext } from "@/components/app/work-shell";
 import { PhotoStage, isTyping } from "@/components/app/photo-stage";
 import { FaceZoom } from "@/components/app/face-zoom";
-import { Kbd, LoadError, PanelLabel } from "@/components/app/bits";
+import { Kbd, LoadError, PanelLabel, PhotoBadge } from "@/components/app/bits";
 import { api, ApiError, FEATURES, renderUrl, type Decision, type Suspect } from "@/lib/api";
 import { prefetchImage } from "@/lib/preview";
 
@@ -75,9 +76,9 @@ export default function SelectPage() {
     return (
       <div className="grid h-full place-items-center p-8">
         <div className="max-w-md">
-          <p className="text-sm text-text-3">흔들림 의심 보기</p>
+          <p className="text-sm text-text-3">흔들린 것 같은 사진</p>
           <h1 className="mt-3 text-[28px] font-semibold tracking-[-0.02em]">흔들린 사진을 찾지 못했어요</h1>
-          <p className="mt-3 text-md text-text-2">작업하다 흐린 사진이 보이면 언제든 <Kbd>X</Kbd> 로 뺄 수 있어요.</p>
+          <p className="mt-3 text-md text-text-2">작업하다 흐린 사진이 보이면 언제든 <Kbd>X</Kbd> 로 제외할 수 있어요.</p>
           <Button className="mt-8 h-11 rounded-xl px-5 text-[15px]" onClick={finish}>← 전체 확인으로</Button>
         </div>
       </div>
@@ -86,87 +87,91 @@ export default function SelectPage() {
 
   const big = (pid: number) => renderUrl(id, pid, { mode: "before", edge: 2400 });
   if (sq.isError) return <LoadError message={sq.error instanceof ApiError ? sq.error.message : undefined} onRetry={() => sq.refetch()} />;
+  const center = (
+    <section className="grid h-full min-h-0 grid-cols-2 gap-px bg-line" aria-label="비교">
+      {it && [
+        { pid: it.id, face: it.face, title: "흔들린 것 같은 사진", tone: it.decision === "drop" ? "text-danger-fg" : "text-text",
+          zoom: "얼굴 확대", hint: "눈·머리카락 선이 또렷한지 보세요" },
+        ...(it.best ? [{ pid: it.best, face: it.best_face, title: "같은 연사에서 비교할 사진", tone: "text-text-2",
+          zoom: it.same_person ? "같은 사람 얼굴" : null,
+          hint: it.same_person ? "왼쪽과 같은 사람이에요" : "같은 사람을 찾지 못했어요. 위 사진 두 장으로 비교해 주세요" }] : []),
+      ].map((p) => (
+        <div key={p.pid} className="relative flex min-h-0 flex-col bg-canvas">
+          <div className="flex h-9 shrink-0 items-center gap-2 px-4 text-xs">
+            <span className={cn("font-medium", p.tone)}>{p.title}</span>
+            {p.pid === it.id && it.decision === "drop" && <PhotoBadge kind="excluded" />}
+          </div>
+          <div className={cn("min-h-0 flex-1", p.pid === it.id && it.decision === "drop" && "opacity-40")}>
+            <PhotoStage src={big(p.pid)} />
+          </div>
+          <div className="flex min-h-[137px] shrink-0 items-center gap-3 border-t border-line bg-panel px-4 py-3">
+            {p.zoom ? (
+              <>
+                <div className="w-28"><FaceZoom src={big(p.pid)} box={p.face} label={p.zoom} /></div>
+                <p className="text-xs leading-relaxed text-text-3">{p.zoom}<br />{p.hint}</p>
+              </>
+            ) : (
+              // 다른 사람 얼굴끼리 비교하지 않게 확대를 숨김
+              <p className="py-2 text-xs leading-relaxed text-text-3">{p.hint}</p>
+            )}
+          </div>
+        </div>
+      ))}
+      {it && !it.best && (
+        <div className="grid place-items-center bg-canvas p-8 text-center text-sm text-text-3">같은 연사의 다른 사진이 없어요.<br />이 사진만 보고 판단해 주세요.</div>
+      )}
+    </section>
+  );
+
+  const right = (
+    <div className="flex h-full flex-col">
+      <div className="p-4">
+        <div className="flex items-baseline justify-between">
+          <PanelLabel>흔들린 것 같은 사진</PanelLabel>
+          <span className="text-sm tnum text-text-2">{items.length ? i + 1 : 0} / {items.length}</span>
+        </div>
+        <p className="mt-2 text-[13px] leading-relaxed text-text-2">흔들린 것 같은 사진을 모았어요. 틀릴 때가 많으니 직접 보고 골라 주세요. 제외한 사진은 다운로드에서 빠지고, 언제든 다시 넣을 수 있어요.</p>
+        {it?.reason && <p className="mt-4 rounded-lg bg-raised px-3 py-2.5 text-xs leading-relaxed text-text-2">{it.reason}</p>}
+      </div>
+      <div className="space-y-2 px-4">
+        <Button variant="outline" className={cn("h-11 w-full justify-between rounded-xl px-4 text-[15px]", it?.decision === "drop" && "border-danger-fg/60 text-danger-fg")}
+          onClick={() => decide(it?.decision === "drop" ? "keep" : "drop")}>
+          <span>{it?.decision === "drop" ? "다시 넣기" : "제외"}</span><Kbd>X</Kbd>
+        </Button>
+        <Button className="h-11 w-full justify-between rounded-xl px-4 text-[15px]" onClick={() => decide("keep")}>
+          <span>남기기</span><span className="text-xs opacity-70">Enter</span>
+        </Button>
+      </div>
+      <dl className="mt-6 grid grid-cols-2 gap-2 px-4 text-center">
+        <div className="rounded-lg bg-raised py-2"><dt className="text-xs text-text-3">제외한 사진</dt><dd className="text-lg font-semibold tnum">{dropped}</dd></div>
+        <div className="rounded-lg bg-raised py-2"><dt className="text-xs text-text-3">남긴 사진</dt><dd className="text-lg font-semibold tnum">{kept}</dd></div>
+      </dl>
+    </div>
+  );
+
+  const stripEl = (
+    <div ref={strip} className="flex h-[86px] items-center gap-1.5 overflow-x-auto px-3" aria-label="흔들린 것 같은 사진">
+      {items.map((x, j) => (
+        <button key={x.id} data-i={j} onClick={() => setI(j)} aria-label={`${j + 1}번째${x.decision === "drop" ? " (제외됨)" : x.decision === "keep" ? " (남김)" : ""}`}
+          className={cn("relative h-[66px] w-[99px] shrink-0 overflow-hidden rounded-[4px] bg-canvas outline-2 outline-offset-1",
+            j === i ? "outline-text" : "outline-transparent opacity-80 hover:opacity-100")}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img loading="lazy" src={renderUrl(id, x.id, { mode: "before", edge: 240 })} alt="" className={cn("h-full w-full object-cover", x.decision === "drop" && "opacity-30")} />
+          <span className="absolute left-1 top-1">
+            {x.decision === "drop" ? <PhotoBadge kind="excluded" /> : x.decision === "keep" ? null : <PhotoBadge kind="shaky" />}
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+
   return (
     <DesktopOnly>
-      <div className="grid h-full" style={{ gridTemplateColumns: "1fr 300px", gridTemplateRows: "1fr 96px" }}>
-        <section className="grid min-h-0 grid-cols-2 gap-px bg-line" aria-label="비교">
-          {it && [
-            { pid: it.id, face: it.face, title: "흔들림·초점 의심", tone: it.decision === "drop" ? "text-danger-fg" : "text-text",
-              zoom: "얼굴 확대", hint: "눈·머리카락 선이 또렷한지 보세요" },
-            ...(it.best ? [{ pid: it.best, face: it.best_face, title: "같은 연사에서 비교할 컷", tone: "text-text-2",
-              zoom: it.same_person ? "같은 사람 얼굴" : null,
-              hint: it.same_person ? "왼쪽과 같은 사람이에요" : "같은 사람을 찾지 못했어요. 위 사진 두 장으로 비교해 주세요" }] : []),
-          ].map((p) => (
-            <div key={p.pid} className="relative flex min-h-0 flex-col bg-bg">
-              <div className="flex h-9 shrink-0 items-center justify-between px-4 text-xs">
-                <span className={cn("font-medium", p.tone)}>{p.title}{p.pid === it.id && it.decision === "drop" ? " · 뺌" : ""}</span>
-              </div>
-              <div className={cn("min-h-0 flex-1", p.pid === it.id && it.decision === "drop" && "opacity-40")}>
-                <PhotoStage src={big(p.pid)} />
-              </div>
-              <div className="flex min-h-[137px] shrink-0 items-center gap-3 border-t border-line px-4 py-3">
-                {p.zoom ? (
-                  <>
-                    <div className="w-28"><FaceZoom src={big(p.pid)} box={p.face} label={p.zoom} /></div>
-                    <p className="text-xs leading-relaxed text-text-3">{p.zoom}<br />{p.hint}</p>
-                  </>
-                ) : (
-                  // 다른 사람 얼굴끼리 비교하지 않게 확대를 숨김
-                  <p className="py-2 text-xs leading-relaxed text-text-3">{p.hint}</p>
-                )}
-              </div>
-            </div>
-          ))}
-          {it && !it.best && (
-            <div className="grid place-items-center bg-bg p-8 text-center text-sm text-text-3">같은 연사의 다른 컷이 없어요.<br />이 사진만 보고 판단해 주세요.</div>
-          )}
-        </section>
-
-        <aside className="row-span-2 flex flex-col border-l border-line bg-panel" aria-label="판단">
-          <div className="p-4">
-            <div className="flex items-baseline justify-between">
-              <PanelLabel>흔들림 의심 보기</PanelLabel>
-              <span className="text-sm tnum text-text-2">{items.length ? i + 1 : 0} / {items.length}</span>
-            </div>
-            <p className="mt-2 text-sm text-text-2">흔들리거나 초점이 나간 것 같은 사진을 모았어요. 판정이 틀릴 때가 많으니 직접 보고 골라 주세요. 뺀 사진은 다운로드에서 빠지고, 언제든 되살릴 수 있어요.</p>
-            {it?.reason && <p className="mt-4 rounded-lg bg-raised px-3 py-2.5 text-xs leading-relaxed text-text-2">{it.reason}</p>}
-          </div>
-          <div className="space-y-2 px-4">
-            <Button variant="outline" className={cn("h-11 w-full justify-between rounded-xl px-4 text-[15px]", it?.decision === "drop" && "border-danger-fg/60 text-danger-fg")}
-              onClick={() => decide(it?.decision === "drop" ? "keep" : "drop")}>
-              <span>{it?.decision === "drop" ? "되살리기" : "빼기"}</span><Kbd>X</Kbd>
-            </Button>
-            <Button className="h-11 w-full justify-between rounded-xl px-4 text-[15px]" onClick={() => decide("keep")}>
-              <span>남기기</span><span className="text-xs opacity-70">Enter</span>
-            </Button>
-          </div>
-          <dl className="mt-6 grid grid-cols-2 gap-2 px-4 text-center">
-            <div className="rounded-lg bg-raised py-2"><dt className="text-xs text-text-3">뺀 사진</dt><dd className="text-lg font-semibold tnum">{dropped}</dd></div>
-            <div className="rounded-lg bg-raised py-2"><dt className="text-xs text-text-3">남긴 사진</dt><dd className="text-lg font-semibold tnum">{kept}</dd></div>
-          </dl>
-          <div className="mt-auto space-y-2 border-t border-line p-4">
-            <Button className={cn("h-11 w-full rounded-xl text-[15px]", !allDone && "bg-raised text-text hover:bg-hover")} onClick={finish}>
-              ← 전체 확인으로
-            </Button>
-            <p className="text-xs text-text-3"><Kbd>←</Kbd><Kbd>→</Kbd> 사진 이동 · <Kbd>Backspace</Kbd> 이전</p>
-          </div>
-        </aside>
-
-        <div ref={strip} className="flex items-center gap-1.5 overflow-x-auto border-t border-line bg-panel px-3" aria-label="의심 사진">
-          {items.map((x, j) => (
-            <button key={x.id} data-i={j} onClick={() => setI(j)} aria-label={`${j + 1}번째${x.decision === "drop" ? " (뺌)" : x.decision === "keep" ? " (남김)" : ""}`}
-              className={cn("relative h-[68px] w-[102px] shrink-0 overflow-hidden rounded-md bg-canvas outline-offset-2",
-                j === i ? "outline outline-2 outline-text" : "opacity-80 hover:opacity-100")}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img loading="lazy" src={renderUrl(id, x.id, { mode: "before", edge: 240 })} alt="" className={cn("h-full w-full object-cover", x.decision === "drop" && "opacity-30")} />
-              {x.decision && (
-                <span className={cn("absolute right-1 top-1 rounded px-1.5 py-0.5 text-[10px] font-semibold",
-                  x.decision === "drop" ? "bg-danger text-white" : "bg-black/70 text-white")}>{x.decision === "drop" ? "뺌" : "남김"}</span>
-              )}
-            </button>
-          ))}
-        </div>
-      </div>
+      <WorkNext>
+        <Button className={cn("h-8 rounded-lg px-3.5 text-[13px]", !allDone && "bg-raised text-text hover:bg-hover")} onClick={finish}>← 전체 확인으로</Button>
+      </WorkNext>
+      <WorkLayout center={center} right={right} strip={stripEl}
+        status={<><span>제외 {dropped} · 남김 {kept} · 남은 {items.length - dropped - kept}장</span><span className="flex items-center gap-1"><Kbd>←</Kbd><Kbd>→</Kbd> 사진 이동 · <Kbd>Backspace</Kbd> 이전</span></>} />
     </DesktopOnly>
   );
 }

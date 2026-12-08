@@ -33,6 +33,7 @@ export type Stage = "uploading" | "analyzing" | "analyze_failed" | "editing" | "
 export type Wedding = {
   id: string; title: string; paid: boolean; paid_via: string | null; created_at: string; delete_at: string;
   uploaded: number | null; planned?: number | null; stage: Stage; job?: JobView;
+  share_submitted_at?: string | null; share_picked?: number;   // 신랑·신부 셀렉 완료(목록 줄)
   progress?: { photos: number; zones: number; references_saved: number; fix_total: number; fix_done: number; learned: boolean; next: string;
     suspects: number; suspects_undecided: number; excluded: number; select_done: boolean };
 };
@@ -40,7 +41,9 @@ export type Zone = { zone: number; n: number; cct: number; ref: number; ref_cct:
 export type Settings = { exposure: number; temp: number | null; tint: number; contrast: number; highlights: number; shadows: number; saturation: number;
   sharpen?: number; vignette?: number };
 export type FixItem = { id: number; zone: number; ref: number; dx: number; dm: number; dg: number; done: boolean; excluded?: boolean };
-export type Photo = { id: number; name: string; time: string; zone: number; is_ref: boolean; fixed: boolean; dx: number | null; excluded: boolean; suspect: boolean };
+export type Photo = { id: number; name: string; time: string; zone: number; is_ref: boolean; fixed: boolean; dx: number | null; excluded: boolean; suspect: boolean;
+  dm?: number | null; dg?: number | null;   // 배운(또는 따로 조정한) 색온도(미레드, +따뜻)·틴트
+  adjusted?: boolean };                      // 전체 확인에서 '이 사진만 따로 조정'한 사진(2026-12-08)
 export type Box = [number, number, number, number];
 export type Suspect = { id: number; name: string; reason: string; burst: number[]; best: number | null; face: Box | null; best_face: Box | null; same_person?: boolean; decision: "drop" | "keep" | null };
 export type Decision = "drop" | "keep" | null;
@@ -55,9 +58,13 @@ export type RefStyle = { wedding: string; title: string; values: Record<"contras
 export type AccountPrefs = { look: string | null; lookAdj: Record<string, LookAdj>; skin?: SkinTone | null; refStyle?: RefStyle };
 /** 신랑·신부 링크(2026-12-08) */
 export type Share = { url: string; pin: string; created_at: string };
+/** 촬영 정보(로컬 저장소에서만 옴, 없는 값은 빠짐) */
+export type Exif = { iso?: number; focal?: number; fnumber?: number; shutter?: string };
 export type Pick = { name: string; picked: boolean; note: string; updated_at?: string };
-export type ShareInfo = { share: Share | null; ready: boolean; photos: number; delete_at: string; picks: Pick[] };
-export type Gallery = { title: string; photographer: string | null; delete_at: string; photos: Pick[] };
+/** 셀렉(2026-12-08 개편): limit 고를 장수(null이면 제한 없음), submitted_at '다 골랐어요' 누른 시각, picked 지금 갤러리에 있는 하트 수 */
+export type SelectState = { limit: number | null; submitted_at: string | null; picked: number };
+export type ShareInfo = { share: Share | null; ready: boolean; photos: number; delete_at: string; picks: Pick[] } & SelectState;
+export type Gallery = { title: string; photographer: string | null; delete_at: string; photos: Pick[] } & SelectState;
 /** 가입 전 체험(2026-12-08) */
 export type TrialPhoto = { id: number; name: string; zone: number; is_ref: boolean };
 export type TrialStatus = { trial: { delete_at: string; max_photos: number }; uploaded: number; stage: "uploading" | "analyzing" | "ready" | "failed";
@@ -70,6 +77,7 @@ export type LookSpec = string | { base: string | null; strength: number; adjust:
 
 export const api = {
   me: () => req<{ user: User }>("GET", "/api/me"),
+  exif: (id: string, name: string) => req<Exif>("GET", `/api/weddings/${id}/exif/${encodeURIComponent(name)}`),
   prefs: () => req<{ prefs: AccountPrefs }>("GET", "/api/me/prefs"),
   savePrefs: (p: Partial<AccountPrefs>) => req<{ prefs: AccountPrefs }>("PUT", "/api/me/prefs", p),
   signup: (email: string, password: string, agree: boolean) => req<{ user: User }>("POST", "/api/auth/signup", { email, password, agree }),
@@ -95,13 +103,16 @@ export const api = {
 
   // 신랑·신부 링크: 작가 쪽
   share: (id: string) => req<ShareInfo>("GET", `/api/weddings/${id}/share`),
-  createShare: (id: string) => req<{ share: Share }>("POST", `/api/weddings/${id}/share`),
+  createShare: (id: string, limit?: number) => req<{ share: Share; limit: number | null }>("POST", `/api/weddings/${id}/share`, limit != null ? { limit } : undefined),
+  setShareLimit: (id: string, limit: number) => req<{ limit: number }>("PATCH", `/api/weddings/${id}/share`, { limit }),
+  reopenShare: (id: string) => req("POST", `/api/weddings/${id}/share/reopen`),
   deleteShare: (id: string) => req("DELETE", `/api/weddings/${id}/share`),
-  // 신랑·신부 링크: 신랑·신부 쪽(로그인 없음, PIN 쿠키)
+  // 신랑·신부 링크: 신랑·신부 쪽(로그인 없음, 비밀번호 4자리 쿠키)
   galleryUnlock: (token: string, pin: string) => req("POST", `/api/g/${token}/unlock`, { pin }),
   gallery: (token: string) => req<Gallery>("GET", `/api/g/${token}`),
   galleryPick: (token: string, name: string, v: { picked?: boolean; note?: string }) =>
     req<Pick>("PUT", `/api/g/${token}/picks/${encodeURIComponent(name)}`, v),
+  gallerySubmit: (token: string) => req<{ submitted_at: string }>("POST", `/api/g/${token}/submit`),
 
   // 가입 전 체험
   trialStart: () => req<{ trial: { delete_at: string; max_photos: number } }>("POST", "/api/trial"),
@@ -121,6 +132,9 @@ export const api = {
     req("PUT", `/api/weddings/${id}/zones/${z}/reference`, { settings, ...(refId !== undefined ? { ref_id: refId } : {}) }),
   fixes: (id: string) => req<{ items: FixItem[]; colors: Record<string, string> }>("GET", `/api/weddings/${id}/fixes`),
   saveFix: (id: string, pid: number, v: { dx: number; dm: number; dg: number }) => req("PUT", `/api/weddings/${id}/fixes/${pid}`, v),
+  /** 전체 확인 '이 사진만 따로 조정'(직접 맞추기 목록 밖 사진도). reset이면 자동 값으로 */
+  adjustPhoto: (id: string, pid: number, v: { dx: number; dm: number; dg: number } | { reset: true }) =>
+    req<{ ok: boolean; adjusted?: boolean }>("PUT", `/api/weddings/${id}/fixes/${pid}`, v),
   photos: (id: string, q: { zone?: number; offset?: number; limit?: number } = {}) => {
     const p = new URLSearchParams(Object.entries(q).filter(([, v]) => v !== undefined).map(([k, v]) => [k, String(v)]));
     return req<{ total: number; offset: number; items: Photo[] }>("GET", `/api/weddings/${id}/photos?${p}`);
@@ -170,7 +184,7 @@ export const COPY = {
   // 2026-12-08 (28번 배울 점)
   noPay: "결과가 마음에 안 들면 결제하지 않아도 돼요.",
   try: "가입 없이 사진 10장까지 · 결과는 화면에서만 보여요 · 1시간 뒤 자동으로 지워져요.",
-  share: "신랑·신부는 링크와 PIN 4자리로 로그인 없이 사진을 보고 받을 수 있어요. 고른 사진과 메모는 이 화면에 모여요.",
+  share: "신랑·신부는 링크와 비밀번호 4자리로 로그인 없이 사진을 보고 받을 수 있어요. 고른 사진과 메모는 이 화면에 모여요.",
 } as const;
 
 export const fmt = {

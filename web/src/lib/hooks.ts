@@ -52,11 +52,13 @@ export function stagePath(w: Wedding): string {
 }
 
 // 작업 화면 설정(이 브라우저에만 저장 — 화면 배경·힌트처럼 기기마다 달라도 되는 것만)
-type Prefs = { canvas: "dark" | "mid" | "light"; hintSeen: number;
+// canvas "auto": 화면 모드의 기본 바탕(다크 27% · 라이트 92%), 나머지는 작가가 고른 값(모드와 상관없이)
+export type Canvas = "auto" | "dark" | "mid" | "light";
+type Prefs = { canvas: Canvas; hintSeen: number;
   set: (p: Partial<Omit<Prefs, "set">>) => void };
 export const usePrefs = create<Prefs>()(persist((set) => ({
-  canvas: "dark", hintSeen: 0, set: (p) => set(p),
-}), { name: "wt-prefs" }));
+  canvas: "auto", hintSeen: 0, set: (p) => set(p),
+}), { name: "wt-prefs", version: 2, migrate: (old) => old as Prefs }));
 
 // 작가 설정(계정에 저장 — 2026-11-23: 예전엔 브라우저에 저장돼 다른 컴퓨터에선 사라지고 같은 컴퓨터의 다른 작가에게 보였음)
 // 화면은 바로 바뀌고(캐시), 서버 저장은 손을 뗀 뒤 0.4초에 한 번.

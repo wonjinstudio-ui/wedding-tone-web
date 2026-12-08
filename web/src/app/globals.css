@@ -1,13 +1,17 @@
-/* 디자인 토큰 — 03_web/DESIGN.md 4절. 회색은 모두 채도 0(oklch L 0 0). zinc·slate·stone 금지. */
+/* 디자인 토큰 — 03_web/DESIGN.md 4절. 회색은 모두 채도 0(oklch L 0 0). zinc·slate·stone 금지. 라이트/다크는 html[data-theme] */
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-@custom-variant dark (&:is(.theme-work *));
+@custom-variant dark (&:is([data-theme="dark"] *));
 
 @theme inline {
   /* 우리 토큰 */
+  --color-page: var(--page);
   --color-bg: var(--bg);
+  --color-hover: var(--hover);
+  --color-z1: var(--z1); --color-z2: var(--z2); --color-z3: var(--z3);
+  --color-z4: var(--z4); --color-z5: var(--z5); --color-z6: var(--z6);
   --color-panel: var(--panel);
   --color-raised: var(--raised);
   --color-line: var(--line);
@@ -24,8 +28,6 @@
   --color-review-yellow: oklch(86% 0.16 95);
   --color-review-red: oklch(66% 0.21 28);
   --color-canvas: var(--canvas);
-  --color-accent-soft: var(--accent-soft);
-  --color-accent-deep: var(--accent-deep);
 
   /* shadcn 변수 → 우리 토큰 */
   --color-background: var(--bg);
@@ -49,14 +51,14 @@
 
   --font-sans: var(--font-pretendard), "Pretendard Variable", Pretendard, -apple-system, system-ui, sans-serif;
   --font-heading: var(--font-sans);
-  --font-display: var(--font-gowun), "Gowun Batang", "Noto Serif KR", serif;
 
   --radius-sm: 4px;
   --radius-md: 8px;
   --radius-lg: 12px;
   --radius-xl: 16px;
   --radius-2xl: 24px;
-  --shadow-soft: 0 1px 2px oklch(30% 0.02 60 / 0.04), 0 8px 24px oklch(30% 0.02 60 / 0.06);
+  --shadow-card: var(--card-shadow);
+  --shadow-soft: var(--card-shadow);
 
   /* 글자 단계 (DESIGN.md 5절) */
   --text-xs: 12px;   --text-xs--line-height: 1.4;
@@ -67,56 +69,63 @@
   --text-xl: 20px;   --text-xl--line-height: 1.35;
 }
 
-/* 밝은 테마(기본): 가입·목록·결제·다운로드 */
-:root, .theme-light {
-  --bg: oklch(97.8% 0.006 75);        /* 따뜻한 미색 바탕 */
-  --panel: oklch(99.6% 0.002 75);
-  --raised: oklch(95.6% 0.008 75);
-  --hover: oklch(94.6% 0.01 75);
-  --popover: oklch(99.6% 0.002 75);
-  --line: oklch(90.5% 0.01 75);
-  --line-strong: oklch(64% 0.01 70);
-  --text: oklch(25% 0.012 50);        /* 따뜻한 먹색 */
-  --text-2: oklch(45% 0.012 55);
-  --text-3: oklch(54% 0.012 60);
-  --brand: oklch(30% 0.02 40);        /* 주 버튼 */
-  --brand-ink: oklch(99% 0.004 75);
-  --brand-fg: oklch(30% 0.02 40);
-  --accent-soft: oklch(91% 0.03 30);  /* 장밋빛 아주 옅은 포인트(배지·선택 바탕) */
-  --accent-deep: oklch(52% 0.09 25);  /* 장밋빛 진한 글자(작은 강조) */
+/* 라이트/다크 한 벌(2026-12-08 개편, DESIGN.md 3·4절). 회색은 모두 채도 0. 대비는 web/test/contrast.test.ts가 확인 */
+:root, [data-theme="light"] {
+  --page: oklch(100% 0 0);            /* 바깥 화면 바탕 */
+  --bg: oklch(97% 0 0);               /* 작업 화면 바탕, 바깥 화면 옅은 띠 */
+  --panel: oklch(100% 0 0);           /* 패널·카드 */
+  --raised: oklch(96% 0 0);           /* 입력칸, 눌린 버튼, 안내 띠 */
+  --hover: oklch(93.5% 0 0);
+  --popover: oklch(100% 0 0);
+  --line: oklch(91% 0 0);
+  --line-strong: oklch(62% 0 0);      /* 입력칸 테두리 3:1 이상 */
+  --text: oklch(21% 0 0);
+  --text-2: oklch(43% 0 0);
+  --text-3: oklch(52% 0 0);
+  --brand: oklch(21% 0 0);            /* 주 버튼: 먹색 채움 + 흰 글자 */
+  --brand-ink: oklch(100% 0 0);
+  --brand-fg: oklch(21% 0 0);         /* 포커스 링·선택 테두리 */
   --danger: oklch(55% 0.19 25);
   --danger-fg: oklch(55% 0.19 25);
-  --success-fg: oklch(50% 0.11 150);
+  --success-fg: oklch(50% 0.13 150);
   --warn-fg: oklch(55% 0.12 70);
-  --canvas: oklch(96% 0 0);
+  --canvas: oklch(92% 0 0);           /* 사진 뒤 바탕 기본(라이트) */
+  --z1: oklch(64% 0.15 70); --z2: oklch(54% 0.15 30); --z3: oklch(52% 0.11 245);
+  --z4: oklch(60% 0.09 165); --z5: oklch(56% 0.12 300); --z6: oklch(66% 0.12 100);
+  --card-shadow: 0 1px 2px oklch(0% 0 0 / 0.04), 0 10px 30px -12px oklch(0% 0 0 / 0.14);
+  color-scheme: light;
 }
 
-/* 작업 테마: 업로드 이후 보정 화면. 사진 주변은 무채색 */
-.theme-work {
-  --bg: oklch(20.5% 0 0);
-  --panel: oklch(24% 0 0);
-  --raised: oklch(28.5% 0 0);
-  --hover: oklch(31% 0 0);
-  --popover: oklch(28.5% 0 0);
-  --line: oklch(36% 0 0);
-  --line-strong: oklch(54% 0 0);
-  --text: oklch(94% 0 0);
-  --text-2: oklch(80% 0 0);
-  --text-3: oklch(66% 0 0);
-  --brand: oklch(92% 0.012 75);     /* 주 버튼: 따뜻한 흰색(사진과 떨어진 작은 면적) */
-  --brand-ink: oklch(20% 0.01 50);
-  --brand-fg: oklch(90% 0 0);       /* 선택선·포커스: 흰색 계열 */
-  --accent-soft: oklch(32% 0.02 30);
-  --accent-deep: oklch(80% 0.06 30);
+[data-theme="dark"] {
+  --page: oklch(0% 0 0);
+  --bg: oklch(16% 0 0);
+  --panel: oklch(19.5% 0 0);
+  --raised: oklch(23% 0 0);
+  --hover: oklch(26.5% 0 0);
+  --popover: oklch(23% 0 0);
+  --line: oklch(25% 0 0);
+  --line-strong: oklch(52% 0 0);
+  --text: oklch(96% 0 0);
+  --text-2: oklch(74% 0 0);
+  --text-3: oklch(62% 0 0);
+  --brand: oklch(92% 0 0);            /* 주 버튼: 밝은 회색 채움 + 검은 글자 */
+  --brand-ink: oklch(16% 0 0);
+  --brand-fg: oklch(90% 0 0);
   --danger: oklch(55% 0.19 25);
   --danger-fg: oklch(70% 0.17 25);
   --success-fg: oklch(74% 0.14 150);
   --warn-fg: oklch(82% 0.14 80);
-  --canvas: oklch(27% 0 0);
+  --canvas: oklch(27% 0 0);           /* 사진 뒤 바탕 기본(다크) */
+  --z1: oklch(78% 0.15 70); --z2: oklch(68% 0.15 30); --z3: oklch(66% 0.11 245);
+  --z4: oklch(77% 0.08 165); --z5: oklch(70% 0.12 300); --z6: oklch(82% 0.12 100);
+  --card-shadow: 0 0 0 1px var(--line);
   color-scheme: dark;
 }
-.theme-work[data-canvas="mid"] { --canvas: oklch(56.5% 0 0); }
-.theme-work[data-canvas="light"] { --canvas: oklch(96% 0 0); }
+
+/* 사진 뒤 바탕: 작가가 고르면 모드와 상관없이 그 값(고르지 않으면 위 기본값) */
+[data-canvas="dark"] { --canvas: oklch(27% 0 0); }
+[data-canvas="mid"] { --canvas: oklch(56.5% 0 0); }
+[data-canvas="light"] { --canvas: oklch(92% 0 0); }
 
 @layer base {
   * { @apply border-line outline-ring/50; }

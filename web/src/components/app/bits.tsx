@@ -1,14 +1,18 @@
+"use client";
 // 여러 화면에서 쓰는 작은 부품. DESIGN.md 7절 · 2026-11-23 개편: 장식 빼기(알약 배지·깜빡이는 점·네모 로고 없음)
 import { cn } from "cn";
-import type { Stage } from "@/lib/api";
-import { LogoMark } from "./art";
+import { useState } from "react";
+import { stageLine, type StageInput, type StageTone } from "@/lib/stage";
 
-/** 로고: 겹친 두 반지(겹친 자리 = 맞춰진 톤) + 이름(임시). 이름은 바탕체 */
+/** 로고: 겹친 두 반지 + "한톤"(Pretendard 700, 16px). 2026-12-08 개편 */
 export function Logo({ className }: { className?: string }) {
   return (
-    <span className={cn("inline-flex items-center gap-2", className)}>
-      <LogoMark size={26} />
-      <span className="font-display text-[19px] tracking-[-0.01em]">한톤</span>
+    <span className={cn("inline-flex items-center gap-2 text-text", className)}>
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden className="size-[22px]">
+        <circle cx="9" cy="12" r="6.2" stroke="currentColor" strokeWidth="1.6" />
+        <circle cx="15" cy="12" r="6.2" stroke="currentColor" strokeWidth="1.6" />
+      </svg>
+      <span className="text-[16px] font-bold tracking-[-0.01em]">한톤</span>
     </span>
   );
 }
@@ -24,16 +28,64 @@ export function Bar({ value, className }: { value: number; className?: string })
   );
 }
 
-const STAGE_TEXT: Record<Stage, string> = {
-  uploading: "업로드 전", analyzing: "처리 중", analyze_failed: "처리 실패", editing: "보정할 차례", learning: "옮기는 중",
-  exporting: "내보내는 중", exported: "다운로드 가능", deleting: "삭제 중",
+const DOT: Record<StageTone, string> = {
+  good: "bg-success-fg", busy: "bg-text-2", warn: "bg-warn-fg", bad: "bg-danger-fg", idle: "bg-line-strong",
 };
 
-/** 단계: 옅은 바탕의 둥근 표시. 할 일이 있는 단계(보정할 차례·다운로드 가능)만 장밋빛 */
-export function StageText({ stage, progress, className }: { stage: Stage; progress?: number; className?: string }) {
-  const tone = stage === "analyze_failed" ? "bg-danger/10 text-danger-fg" : stage === "editing" || stage === "exported" ? "bg-accent-soft text-accent-deep" : "bg-raised text-text-2";
-  const pct = progress !== undefined && (stage === "analyzing" || stage === "exporting") ? ` ${Math.round(progress * 100)}%` : "";
-  return <span className={cn("inline-flex h-6 items-center rounded-full px-2.5 text-xs font-medium tnum", tone, className)}>{STAGE_TEXT[stage]}{pct}</span>;
+/** 결혼식 단계 한 줄: 색 점 + 글자 + (진행 중이면) 가는 막대. 문구는 lib/stage.ts */
+export function StageLine({ w, className }: { w: StageInput; className?: string }) {
+  const { text, tone, progress } = stageLine(w);
+  return (
+    <span className={cn("inline-flex min-w-0 flex-col gap-1.5", className)}>
+      <span className={cn("inline-flex items-center gap-2 text-[13px] tnum", tone === "bad" ? "text-danger-fg" : "text-text-2")}>
+        <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", DOT[tone], tone === "busy" && "animate-pulse")} />
+        {text}
+      </span>
+      {progress !== undefined && <Bar value={progress} className="h-1 w-28" />}
+    </span>
+  );
+}
+
+const BADGE = { ref: "기준", fixed: "맞춤", shaky: "흔들림?", excluded: "제외됨" } as const;
+
+/** 사진 위 작은 표시. 사진 위라 모드와 상관없이 읽히게 반투명 바탕 */
+export function PhotoBadge({ kind, className }: { kind: keyof typeof BADGE; className?: string }) {
+  return (
+    <span className={cn("inline-flex h-[18px] items-center rounded-[4px] px-1.5 text-[10.5px] font-semibold leading-none backdrop-blur-sm",
+      "bg-white/90 text-neutral-900 dark:bg-black/65 dark:text-white", kind === "shaky" && "text-warn-fg dark:text-warn-fg", className)}>
+      {BADGE[kind]}
+    </span>
+  );
+}
+
+/** 둥근 세그먼트(라디오 묶음) */
+export function Segmented<T extends string>({ value, options, onChange, ariaLabel, className }: {
+  value: T; options: { value: T; label: React.ReactNode }[]; onChange: (v: T) => void; ariaLabel: string; className?: string;
+}) {
+  return (
+    <div role="radiogroup" aria-label={ariaLabel} className={cn("inline-flex rounded-lg bg-raised p-0.5", className)}>
+      {options.map((o) => {
+        const on = o.value === value;
+        return (
+          <button key={o.value} type="button" role="radio" aria-checked={on} onClick={() => onChange(o.value)}
+            className={cn("h-7 rounded-md px-3 text-[13px] font-medium transition-colors",
+              on ? "bg-panel text-text shadow-sm" : "text-text-2 hover:text-text")}>
+            {o.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** 브랜드 사진(public/brand). 아직 없으면 같은 칸을 옅은 바탕으로 */
+export function BrandImg({ name, alt, className }: { name: string; alt: string; className?: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return <div role="img" aria-label={alt} className={cn("bg-raised", className)} />;
+  // 서버 그림에서 이미 실패한 경우(하이드레이션 전에 onError가 지나감)도 잡음
+  const check = (el: HTMLImageElement | null) => { if (el && el.complete && el.naturalWidth === 0) setFailed(true); };
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img ref={check} src={`/brand/${name}`} alt={alt} className={cn("object-cover", className)} onError={() => setFailed(true)} />;
 }
 
 export function Kbd({ children }: { children: React.ReactNode }) {

@@ -1,7 +1,6 @@
 // 약관·처리방침 본문을 그리는 아주 작은 마크다운(제목·문단·목록·표·굵게만). 외부 패키지 없이.
 import type { ReactNode } from "react";
-import Link from "next/link";
-import { Logo } from "@/components/app/bits";
+import { OuterShell } from "./outer-shell";
 
 function inline(s: string, key: string): ReactNode[] {
   return s.split(/(\*\*[^*]+\*\*)/g).map((p, i) =>
@@ -15,7 +14,7 @@ function render(md: string): ReactNode[] {
   while (i < lines.length) {
     const l = lines[i];
     if (!l.trim()) { i++; continue; }
-    if (l.startsWith("# ")) { out.push(<h1 key={i} className="font-display text-[30px] leading-tight tracking-[-0.02em]">{inline(l.slice(2), `h${i}`)}</h1>); i++; continue; }
+    if (l.startsWith("# ")) { out.push(<h1 key={i} className="text-[32px] font-bold leading-tight tracking-[-0.03em]">{inline(l.slice(2), `h${i}`)}</h1>); i++; continue; }
     if (l.startsWith("## ")) { out.push(<h2 key={i} className="mt-9 text-lg font-semibold">{inline(l.slice(3), `h${i}`)}</h2>); i++; continue; }
     if (l.startsWith("---")) { out.push(<hr key={i} className="my-8 border-line" />); i++; continue; }
     if (l.startsWith("|")) {
@@ -61,18 +60,11 @@ function render(md: string): ReactNode[] {
 
 export function LegalDoc({ md, version }: { md: string; version: string }) {
   return (
-    <div className="theme-light min-h-screen bg-bg">
-      <header className="mx-auto flex h-16 max-w-[760px] items-center justify-between px-6">
-        <Link href="/"><Logo /></Link>
-        <nav className="flex gap-5 text-sm text-text-2">
-          <Link href="/terms" className="hover:text-text">이용 약관</Link>
-          <Link href="/privacy" className="hover:text-text">개인정보 처리방침</Link>
-        </nav>
-      </header>
-      <main className="mx-auto max-w-[760px] px-6 pb-20 pt-6 text-[15px] leading-relaxed text-text">
+    <OuterShell>
+      <article className="mx-auto max-w-[720px] pt-12 text-[15px] leading-relaxed text-text">
         {render(md)}
         <p className="mt-10 text-xs text-text-3">문서 판: {version}</p>
-      </main>
-    </div>
+      </article>
+    </OuterShell>
   );
 }

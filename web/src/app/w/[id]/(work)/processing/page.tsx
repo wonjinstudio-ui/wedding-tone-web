@@ -1,5 +1,5 @@
 "use client";
-// ④ 처리 중: 단계별 진행 · 남은 시간 · "창을 닫아도 계속돼요" · 탭 제목 진행률 · 끝나면 알림. DESIGN.md 12절
+// ④ 사진 분석(옛 '처리'): 단계별 진행 · 남은 시간 · "창을 닫아도 계속돼요" · 탭 제목 진행률 · 끝나면 알림. DESIGN.md 12절
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -11,9 +11,10 @@ import { ToneTiles } from "@/components/app/art";
 import { api, COPY } from "@/lib/api";
 import { useWedding } from "@/lib/hooks";
 
+// 엔진 진행 문구(앞 글자) → 화면 말(하는 일로, 설계 4절). 순서는 엔진이 하는 순서
 const STEPS: [string, string][] = [
-  ["사진 받는 중", "사진 받기"], ["미리보기", "미리보기 만들기"], ["조명(JPG)", "카메라 조명 정보 읽기"],
-  ["얼굴 위치·선명도", "얼굴 위치 찾기"], ["구역", "조명 구역 나누기"], ["밝기 특징", "사진별 밝기 재기"],
+  ["사진 받는 중", "사진 받기"], ["미리보기", "미리보기 만들기"], ["조명(JPG)", "사진 밝기 재기"],
+  ["얼굴 위치·선명도", "얼굴과 흔들림 살펴보기"], ["구역", "장면 나누기"], ["밝기 특징", "사진별 밝기 정리"],
 ];
 
 export default function ProcessingPage() {
@@ -39,12 +40,12 @@ export default function ProcessingPage() {
     if (dp > 0.02 && dt > 3) setEta(((1 - p) / (dp / dt)) * 1.15);
   }, [p, job]);
 
-  useEffect(() => { document.title = failed ? "처리 실패 · 한톤" : done ? "처리 끝 · 한톤" : `(${Math.round(p * 100)}%) 처리 중`; }, [p, done, failed]);
+  useEffect(() => { document.title = failed ? "분석 실패 · 한톤" : done ? "분석 끝 · 한톤" : `(${Math.round(p * 100)}%) 분석 중 · 한톤`; }, [p, done, failed]);
   const notified = useRef(false);
   useEffect(() => {
     if (done && !notified.current && typeof Notification !== "undefined" && Notification.permission === "granted" && document.hidden) {
       notified.current = true;
-      new Notification("처리가 끝났어요", { body: `${w?.title} — 기준 컷 보정을 시작할 수 있어요` });
+      new Notification("사진 분석이 끝났어요", { body: `${w?.title} — 기준 사진 보정을 시작할 수 있어요` });
     }
   }, [done, w?.title]);
   const [perm, setPerm] = useState(typeof Notification !== "undefined" ? Notification.permission : "denied");
@@ -56,9 +57,9 @@ export default function ProcessingPage() {
     <div className="relative flex h-full items-center px-[12%] py-8">
       <div className="grid w-full max-w-[920px] gap-16 md:grid-cols-[1fr_300px]">
         <div>
-          <p className="text-sm text-text-3">2 · 처리</p>
+          <p className="text-sm text-text-3">업로드 · 사진 분석</p>
           <h1 className="mt-3 text-[32px] font-semibold leading-tight tracking-[-0.02em]">
-            {failed ? "처리하지 못했어요" : done ? "준비됐어요" : job?.state === "queued" ? "차례를 기다리는 중" : "사진을 살펴보는 중"}
+            {failed ? "사진을 분석하지 못했어요" : done ? "분석이 끝났어요" : job?.state === "queued" ? "차례를 기다리는 중" : "사진을 분석하는 중"}
           </h1>
           {!failed && (
             <>
@@ -76,7 +77,7 @@ export default function ProcessingPage() {
 
           {done && result && (
             <dl className="mt-8 grid grid-cols-3 border-t border-line">
-              {[["사진", result.photos], ["조명 구역", result.zones?.length], ["손볼 사진", result.fix_queue?.length]].map(([k, v]) => (
+              {[["사진", result.photos], ["장면", result.zones?.length], ["직접 맞출 사진", result.fix_queue?.length]].map(([k, v]) => (
                 <div key={k as string} className="border-b border-line py-4 pr-4">
                   <dt className="text-xs text-text-3">{k}</dt>
                   <dd className="mt-1 text-[28px] font-semibold leading-none tnum">{(v as number)?.toLocaleString("ko-KR") ?? "-"}</dd>
@@ -84,11 +85,12 @@ export default function ProcessingPage() {
               ))}
             </dl>
           )}
+          {done && <p className="mt-4 text-[15px] text-text-2">기준 사진 보정을 시작할 수 있어요.</p>}
           {done && !!result?.warnings?.length && <ul className="mt-4 space-y-1 text-sm text-warn-fg">{result.warnings.map((x) => <li key={x}>{x}</li>)}</ul>}
 
           <div className="mt-8 flex flex-wrap items-center gap-3">
             {done ? (
-              <Button className="h-11 rounded-xl px-5 text-[15px]" render={<Link href={`/w/${id}/reference`} />} nativeButton={false}>기준 컷 보정 시작 →</Button>
+              <Button className="h-11 rounded-xl px-5 text-[15px]" render={<Link href={`/w/${id}/reference`} />} nativeButton={false}>기준 사진 보정 시작 →</Button>
             ) : failed ? (
               <>
                 <Button className="h-10 px-5" disabled={retrying}

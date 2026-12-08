@@ -1,16 +1,18 @@
 "use client";
-// ⑥ 손보정 40~50장(조명 구역이 많을수록 늘고 최대 50장, tonefix.MAX_PER_WEDDING): 키보드로 밝기·색온도·틴트만. 프로토타입(tonefix.py)과 같은 키. DESIGN.md 9절
+// ⑥ 직접 맞추기 40~50장(장면이 많을수록 늘고 최대 50장, tonefix.MAX_PER_WEDDING): 키보드로 밝기·색온도·틴트만. 프로토타입(tonefix.py)과 같은 키. DESIGN.md 9절
+// 2026-12-08 개편(설계 3-3): 가운데 기준 사진 | 지금 사진 나란히 · 오른쪽 값 3개 · 아래 필름스트립(직접 맞춘 사진에 '맞춤' 배지)
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
-import { DesktopOnly } from "@/components/app/work-shell";
+import { DesktopOnly, WorkLayout, WorkNext } from "@/components/app/work-shell";
 import { PendingBadge, PhotoStage, isTyping, useHoldSpace } from "@/components/app/photo-stage";
 import { sign } from "@/components/app/slider-row";
-import { Kbd, LoadError, PanelLabel } from "@/components/app/bits";
+import { Kbd, LoadError, PanelLabel, PhotoBadge } from "@/components/app/bits";
+import { PhotoInfo } from "@/components/app/histogram";
 import Link from "next/link";
 import { api, ApiError, renderUrl, type FixItem } from "@/lib/api";
 import { prefetchImage, usePreview } from "@/lib/preview";
@@ -77,7 +79,7 @@ export default function FixesPage() {
     finally { saving.current = false; }
   }, [items, i, id, hintSeen, setPrefs, url]);
 
-  // X: 이 사진 빼기(다운로드에서 제외) → 다음 사진으로. 한 번 더 누르면 되살리기
+  // X: 이 사진 제외(다운로드에서 빠짐) → 다음 사진으로. 한 번 더 누르면 다시 넣기
   const toggleExclude = useCallback(async () => {
     const cur = items[i];
     if (!cur || saving.current) return;
@@ -88,11 +90,11 @@ export default function FixesPage() {
       const xs = items.map((x, j) => (j === i ? { ...x, excluded: next } : x));
       setLocal(xs);
       if (next) {
-        toast(`이 사진을 뺐어요`, { action: { label: "되돌리기", onClick: () => { api.decide(id, cur.id, null); setLocal((p) => (p ?? xs).map((x) => (x.id === cur.id ? { ...x, excluded: false } : x))); } } });
+        toast(`이 사진을 제외했어요`, { action: { label: "다시 넣기", onClick: () => { api.decide(id, cur.id, null); setLocal((p) => (p ?? xs).map((x) => (x.id === cur.id ? { ...x, excluded: false } : x))); } } });
         const n = xs.findIndex((x, j) => j > i && !x.done && !x.excluded);
         setI(n >= 0 ? n : xs.length);
       }
-    } catch (x) { toast.error(x instanceof ApiError ? x.message : "빼지 못했어요"); }
+    } catch (x) { toast.error(x instanceof ApiError ? x.message : "제외하지 못했어요"); }
     finally { saving.current = false; }
   }, [items, i, id]);
 
@@ -128,108 +130,141 @@ export default function FixesPage() {
         await new Promise((r) => setTimeout(r, 800));
         const j = (await api.job(id, job)).job;
         if (j.state === "done") break;
-        if (j.state === "failed" || j.state === "canceled") throw new ApiError(500, j.error || "옮기지 못했어요");
+        if (j.state === "failed" || j.state === "canceled") throw new ApiError(500, j.error || "적용하지 못했어요");
       }
       await qc.invalidateQueries({ queryKey: ["wedding", id] });
       router.push(`/w/${id}/review`);
-    } catch (x) { toast.error(x instanceof ApiError ? x.message : "옮기지 못했어요"); setLearning(false); }
+    } catch (x) { toast.error(x instanceof ApiError ? x.message : "적용하지 못했어요"); setLearning(false); }
   }
 
   const colors = fq.data?.colors ?? {};
   const changed = useMemo(() => items.filter((x) => x.done && (x.dx || x.dm || x.dg)).length, [items]);
 
+  const allDone = items.length > 0 && items.every((x) => x.done || x.excluded);
+  const refUrl = it ? renderUrl(id, it.ref, { mode: "ref", edge: 1600 }) : null;
+
   if (fq.isError) return (
     <LoadError message={fq.error instanceof ApiError ? fq.error.message : undefined} onRetry={() => fq.refetch()}>
-      <Link className="text-sm text-text-2 underline underline-offset-4" href={`/w/${id}/reference`}>기준 컷 화면으로</Link>
+      <Link className="text-sm text-text-2 underline underline-offset-4" href={`/w/${id}/reference`}>기준 사진 화면으로</Link>
     </LoadError>
   );
-  return (
-    <DesktopOnly>
-      <div className="grid h-full" style={{ gridTemplateColumns: "1fr 280px", gridTemplateRows: "1fr 104px" }}>
-        <section className="relative min-h-0" aria-label="손볼 사진">
-          {finished ? (
-            <div className="grid h-full place-items-center bg-canvas p-8">
-              <div className="w-full max-w-md">
-                <h1 className="text-[28px] font-semibold tracking-[-0.02em]">손보정을 마쳤어요</h1>
-                <p className="mt-3 text-md text-text-2 tnum">{items.length}장 중 {changed}장을 손봤고, {items.length - changed}장은 그대로 좋다고 했어요.</p>
-                <Button className="mt-8 h-11 px-6 text-[15px]" onClick={learn} disabled={learning}>
-                  {learning ? <><Loader2 className="animate-spin" /> 나머지에 옮기는 중…</> : "나머지 사진에 옮기기"}
-                </Button>
-                <p className="mt-4 text-sm text-text-3"><Kbd>Backspace</Kbd> 로 돌아가 고칠 수 있어요</p>
-              </div>
-            </div>
-          ) : (
-            <>
-              <PhotoStage src={url} beforeSrc={it ? renderUrl(id, it.id, { mode: "before" }) : null} showBefore={held}
-                badge={url && pending ? <PendingBadge /> : null} />
-              {/* 그림이 뜨기 전의 Enter는 저장하지 않음(안 본 사진 저장 방지) → 왜 안 넘어가는지 한 줄로 알려 줌 */}
-              {it && !url && <p role="status" className="pointer-events-none absolute left-0 right-0 top-1/2 text-center text-sm text-text-3">사진을 불러오는 중… 뜨면 Enter로 저장해요</p>}
-              {hintSeen < 3 && (
-                <p className="pointer-events-none absolute bottom-1.5 left-0 right-0 text-center text-xs text-text-3">
-                  <Kbd>↑</Kbd><Kbd>↓</Kbd> 밝기 · <Kbd>←</Kbd><Kbd>→</Kbd> 색온도 · <Kbd>,</Kbd><Kbd>.</Kbd> 틴트 · <Kbd>Enter</Kbd> 저장하고 다음 · <Kbd>X</Kbd> 빼기
-                </p>
-              )}
-            </>
-          )}
-        </section>
 
-        <aside className="row-span-2 flex flex-col border-l border-line bg-panel" aria-label="값">
-          <div className="p-4">
-            <div className="flex items-baseline justify-between">
-              <PanelLabel>손보정</PanelLabel>
-              <span className="text-sm tnum text-text-2">{Math.min(i + 1, items.length)} / {items.length}</span>
-            </div>
-            <p className="mt-1 text-xs text-text-3">기준 컷과 같은 톤·밝기로 보이게 맞춰 주세요. 그대로 좋으면 <Kbd>Enter</Kbd></p>
-          </div>
-          {it && (
-            <div className="px-4">
-              <div className="text-xs text-text-3">이 구역 기준 컷</div>
-              <div className="mt-1.5 overflow-hidden rounded-[2px] bg-canvas">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={renderUrl(id, it.ref, { mode: "ref", edge: 560 })} alt="기준 컷" className="aspect-[3/2] w-full object-contain" />
-              </div>
-              <div className="mt-1 flex items-center gap-1.5 text-xs text-text-2">
-                <span className="size-2 rounded-full" style={{ background: colors[it.zone] ?? zoneColor(it.zone) }} />구역 {it.zone + 1}
-              </div>
-              <dl className="mt-5 space-y-3">
-                {ROWS.map((r) => {
-                  const v = r.fmt(it[r.key]);
-                  return (
-                    <div key={r.key} className="flex items-center justify-between">
-                      <dt className="flex items-center gap-2 text-sm text-text-2">{r.label} <span className="flex gap-0.5">{r.keys.map((x) => <Kbd key={x}>{x}</Kbd>)}</span></dt>
-                      <dd className={cn("text-md font-semibold tnum", v === "0" ? "text-text-3" : "text-text")}>{v}</dd>
-                    </div>
-                  );
-                })}
-              </dl>
-              <button onClick={toggleExclude} className="mt-4 flex w-full items-center justify-between rounded-lg px-3 py-2 text-sm text-text-2 hover:bg-raised hover:text-text">
-                <span>{it.excluded ? "뺀 사진이에요 · 되살리기" : "흔들렸거나 못 쓰는 사진이면 빼기"}</span><Kbd>X</Kbd>
-              </button>
-            </div>
-          )}
-          <div className="mt-auto space-y-2 border-t border-line p-4">
-            <div className="flex gap-2">
-              <Button variant="outline" className="h-10 flex-1" disabled={i === 0} onClick={() => setI(Math.max(0, i - 1))}><ChevronLeft /> 이전</Button>
-              <Button className="h-10 flex-[2]" disabled={finished} onClick={save}>저장하고 다음 <ChevronRight /></Button>
-            </div>
-            <p className="text-xs text-text-3 tnum">{doneN} / {items.length}장 끝 · Shift를 누르면 3배</p>
-          </div>
-        </aside>
+  const toolbar = (
+    <>
+      <span className="font-medium text-text">직접 맞추기</span>
+      <span className="text-text-3">기준 사진과 같은 톤·밝기로 보이게 맞춰 주세요. 그대로 좋으면 <Kbd>Enter</Kbd></span>
+      <span className="flex-1" />
+      {url && pending && <PendingBadge />}
+      <span className="tnum text-text-2">{Math.min(i + 1, items.length)} / {items.length}</span>
+    </>
+  );
 
-        <div ref={strip} className="flex items-center gap-1.5 overflow-x-auto border-t border-line bg-panel px-3" aria-label="손볼 사진">
-          {items.map((x, j) => (
-            <button key={x.id} data-i={j} onClick={() => setI(j)} aria-label={`${j + 1}번째 사진${x.done ? " (끝)" : ""}`}
-              className={cn("relative h-[72px] w-[108px] shrink-0 overflow-hidden rounded-[2px] bg-canvas outline-offset-2",
-                j === i ? "outline outline-2 outline-text" : "opacity-70 hover:opacity-100")}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img loading="lazy" src={renderUrl(id, x.id, { mode: "zone0", edge: 240, dx: x.dx, dm: x.dm, dg: x.dg })} alt="" className="h-full w-full object-cover" />
-              <span className="absolute bottom-0 left-0 h-0.5 w-full" style={{ background: colors[x.zone] ?? zoneColor(x.zone) }} />
-              {x.excluded ? <span className="absolute inset-0 grid place-items-center bg-black/60 text-[11px] font-semibold text-white">뺌</span>
-                : x.done && <span className="absolute right-1 top-1 grid size-4 place-items-center rounded-sm bg-black/70"><Check className="size-3 text-white" /></span>}
+  const center = finished ? (
+    <div className="grid h-full place-items-center p-8">
+      <div className="w-full max-w-md rounded-2xl bg-panel p-8 shadow-card">
+        <h1 className="text-[26px] font-semibold tracking-[-0.02em]">직접 맞추기를 마쳤어요</h1>
+        <p className="mt-3 text-[15px] text-text-2 tnum">{items.length}장 중 {changed}장을 직접 맞췄고, {items.length - changed}장은 그대로 좋다고 했어요.</p>
+        <p className="mt-1 text-[13px] text-text-3">이제 이 값을 배워서 나머지 사진에 적용해요.</p>
+        <Button className="mt-7 h-11 px-6 text-[15px]" onClick={learn} disabled={learning}>
+          {learning ? <><Loader2 className="animate-spin" /> 나머지 사진에 적용하는 중…</> : "나머지 사진에 적용"}
+        </Button>
+        <p className="mt-4 text-sm text-text-3"><Kbd>Backspace</Kbd> 로 돌아가 고칠 수 있어요</p>
+      </div>
+    </div>
+  ) : (
+    <div className="grid h-full grid-cols-2">
+      <div className="relative min-w-0 border-r border-line/60">
+        <PhotoStage src={refUrl} label="기준 사진" />
+        {it && (
+          <span className="pointer-events-none absolute left-4 top-4 inline-flex items-center gap-1.5 rounded bg-black/70 px-2 py-1 text-xs font-semibold text-white">
+            <span aria-hidden className="size-2 rounded-full" style={{ background: colors[it.zone] ?? zoneColor(it.zone) }} />기준 사진 · 장면 {it.zone + 1}
+          </span>
+        )}
+      </div>
+      <div className="relative min-w-0">
+        <PhotoStage src={url} beforeSrc={it ? renderUrl(id, it.id, { mode: "before" }) : null} showBefore={held} label="지금 사진" />
+        {!held && it && <span className="pointer-events-none absolute left-4 top-4 rounded bg-black/70 px-2 py-1 text-xs font-semibold text-white">지금 사진{it.excluded ? " · 제외됨" : ""}</span>}
+        {/* 그림이 뜨기 전의 Enter는 저장하지 않음(안 본 사진 저장 방지) → 왜 안 넘어가는지 한 줄로 알려 줌 */}
+        {it && !url && <p role="status" className="pointer-events-none absolute left-0 right-0 top-1/2 text-center text-sm text-text-3">사진을 불러오는 중… 뜨면 Enter로 저장해요</p>}
+      </div>
+      {hintSeen < 3 && (
+        <p className="pointer-events-none absolute bottom-2 left-0 right-0 text-center text-xs text-text-3">
+          <Kbd>↑</Kbd><Kbd>↓</Kbd> 밝기 · <Kbd>←</Kbd><Kbd>→</Kbd> 색온도 · <Kbd>,</Kbd><Kbd>.</Kbd> 틴트 · <Kbd>Enter</Kbd> 저장하고 다음 · <Kbd>X</Kbd> 제외
+        </p>
+      )}
+    </div>
+  );
+
+  const right = (
+    <div className="flex h-full flex-col">
+      <div className="flex-1 space-y-5 overflow-y-auto p-4">
+        {!finished && <PhotoInfo id={id} name={null} src={url} />}
+        <div className="flex items-baseline justify-between">
+          <PanelLabel>{finished ? "직접 맞추기" : "이 사진"}</PanelLabel>
+          <span className="text-[13px] tnum text-text-2">{finished ? `${doneN} / ${items.length}장 맞춤` : `${i + 1} / ${items.length}`}</span>
+        </div>
+        {it && !finished && (
+          <>
+            <dl className="space-y-3.5">
+              {ROWS.map((r) => {
+                const v = r.fmt(it[r.key]);
+                return (
+                  <div key={r.key} className="flex items-center justify-between">
+                    <dt className="flex items-center gap-2 text-[13px] text-text-2">{r.label} <span className="flex gap-0.5">{r.keys.map((x) => <Kbd key={x}>{x}</Kbd>)}</span></dt>
+                    <dd className={cn("text-[15px] font-semibold tnum", v === "0" ? "text-text-3" : "text-text")}>{v}</dd>
+                  </div>
+                );
+              })}
+            </dl>
+            <p className="text-[11.5px] text-text-3"><Kbd>Shift</Kbd>를 같이 누르면 3배 · <Kbd>0</Kbd> 처음 값으로</p>
+            <button onClick={toggleExclude} className="flex w-full items-center justify-between rounded-lg border border-line px-3 py-2 text-left text-[13px] text-text-2 hover:bg-hover hover:text-text">
+              <span>{it.excluded ? "이 사진을 제외했어요 · 다시 넣기" : "흔들렸거나 못 쓰는 사진이면 제외"}</span><Kbd>X</Kbd>
             </button>
-          ))}
+          </>
+        )}
+      </div>
+      <div className="space-y-2 border-t border-line p-4">
+        <div className="flex gap-2">
+          <Button variant="outline" className="h-10 flex-1" disabled={i === 0} onClick={() => setI(Math.max(0, i - 1))}><ChevronLeft /> 이전</Button>
+          <Button className="h-10 flex-[2]" disabled={finished} onClick={save}>저장하고 다음 <ChevronRight /></Button>
         </div>
       </div>
+    </div>
+  );
+
+  const stripEl = (
+    <div ref={strip} className="flex h-[86px] items-center gap-1.5 overflow-x-auto px-3" aria-label="직접 맞출 사진">
+      {items.map((x, j) => (
+        <button key={x.id} data-i={j} onClick={() => setI(j)} aria-label={`${j + 1}번째 사진${x.done ? " (맞춤)" : ""}${x.excluded ? " (제외됨)" : ""}`}
+          className={cn("relative h-[66px] w-[99px] shrink-0 overflow-hidden rounded-[4px] bg-canvas outline-offset-1",
+            j === i ? "outline-2 outline-text" : "opacity-80 hover:opacity-100", x.excluded && "opacity-40")}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img loading="lazy" src={renderUrl(id, x.id, { mode: "zone0", edge: 240, dx: x.dx, dm: x.dm, dg: x.dg })} alt="" className="h-full w-full object-cover" />
+          <span aria-hidden className="absolute bottom-0 left-0 h-1 w-full" style={{ background: colors[x.zone] ?? zoneColor(x.zone) }} />
+          {x.excluded ? <span className="absolute left-1 top-1"><PhotoBadge kind="excluded" /></span>
+            : x.done && <span className="absolute left-1 top-1"><PhotoBadge kind="fixed" /></span>}
+        </button>
+      ))}
+    </div>
+  );
+
+  const status = (
+    <>
+      <span>{doneN} / {items.length}장 맞춤</span>
+      {changed > 0 && <span>값을 바꾼 사진 {changed}장</span>}
+      {it && <span>장면 {it.zone + 1}</span>}
+    </>
+  );
+
+  return (
+    <DesktopOnly>
+      <WorkNext>
+        <Button className="h-8 rounded-lg px-3.5 text-[13px]" disabled={!allDone || learning} onClick={learn}
+          title={allDone ? undefined : "모든 사진을 저장하거나 제외하면 넘어갈 수 있어요"}>
+          {learning ? <><Loader2 className="animate-spin" /> 적용하는 중…</> : "나머지 사진에 적용 →"}
+        </Button>
+      </WorkNext>
+      <WorkLayout toolbar={toolbar} center={center} right={right} strip={stripEl} status={status} />
     </DesktopOnly>
   );
 }
