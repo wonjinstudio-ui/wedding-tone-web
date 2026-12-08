@@ -7,7 +7,9 @@ import { cn } from "cn";
 export type SliderDef = { key: string; label: string; min: number; max: number; step: number; fmt: (v: number) => string; unit?: string; center?: number };
 
 export function SliderRow({ def, value, onChange, onCommit, reset, active, onSelect }: {
-  def: SliderDef; value: number; onChange: (v: number) => void; onCommit?: () => void; reset: number;
+  def: SliderDef; value: number; onChange: (v: number) => void; reset: number;
+  // 손을 뗐을 때(저장 시점). 직접 입력·더블클릭은 새 값을 같이 넘김 — 부모 상태가 아직 옛값이라 그걸 읽으면 저장이 빠졌음(2026-12-08)
+  onCommit?: (v?: number) => void;
   active?: boolean; onSelect?: () => void;   // 키보드 ↑↓로 고른 줄이면 테두리
 }) {
   const [edit, setEdit] = useState<string | null>(null);
@@ -33,7 +35,7 @@ export function SliderRow({ def, value, onChange, onCommit, reset, active, onSel
     <div onPointerDown={onSelect} data-active={active || undefined}
       className={cn("-mx-2 rounded-lg px-2 py-1.5 ring-inset transition-shadow", active && "bg-raised/60 ring-2 ring-brand-fg/70")}>
       <div className="flex h-6 items-center justify-between">
-        <label className={cn("text-sm", changed ? "text-text" : "text-text-2")} onDoubleClick={() => { onChange(reset); onCommit?.(); }}
+        <label className={cn("text-sm", changed ? "text-text" : "text-text-2")} onDoubleClick={() => { onChange(reset); onCommit?.(reset); }}
           title="더블클릭하면 처음 값으로">{def.label}</label>
         {edit === null ? (
           <button className="rounded px-1 text-sm tnum text-text hover:bg-raised" onClick={() => setEdit(String(value))} aria-label={`${def.label} 값 직접 입력`}>
@@ -42,13 +44,13 @@ export function SliderRow({ def, value, onChange, onCommit, reset, active, onSel
         ) : (
           <input autoFocus className="h-6 w-20 rounded border border-line-strong bg-raised px-1.5 text-right text-sm tnum outline-none focus:border-brand-fg"
             value={edit} onChange={(e) => setEdit(e.target.value)}
-            onBlur={() => { const v = parseFloat(edit.replace("−", "-")); if (!isNaN(v)) { onChange(Math.min(def.max, Math.max(def.min, v))); onCommit?.(); } setEdit(null); }}
+            onBlur={() => { const v = parseFloat(edit.replace("−", "-")); if (!isNaN(v)) { const nv = Math.min(def.max, Math.max(def.min, v)); onChange(nv); onCommit?.(nv); } setEdit(null); }}
             onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") setEdit(null); }} />
         )}
       </div>
       <S.Root value={value} min={def.min} max={def.max} step={def.step} onValueChange={(v) => onChange(v as number)}
         onValueCommitted={() => onCommit?.()} onKeyDownCapture={onArrow} onKeyUp={() => onCommit?.()} className="w-full">
-        <S.Control className="relative flex h-6 w-full touch-none items-center select-none" onDoubleClick={() => { onChange(reset); onCommit?.(); }}>
+        <S.Control className="relative flex h-6 w-full touch-none items-center select-none" onDoubleClick={() => { onChange(reset); onCommit?.(reset); }}>
           <S.Track className="relative h-1 w-full rounded-full bg-raised">
             <span aria-hidden className="absolute top-0 h-full rounded-full bg-text-3" style={{ left: `${lo}%`, width: `${hi - lo}%` }} />
             <span aria-hidden className="absolute top-1/2 h-2.5 w-px -translate-y-1/2 bg-line-strong" style={{ left: `${pct(c)}%` }} />

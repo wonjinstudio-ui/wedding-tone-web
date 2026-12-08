@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTheme } from "next-themes";
 import { cn } from "cn";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { api } from "@/lib/api";
 import { Logo } from "./bits";
 import { useMounted } from "./theme";
@@ -58,7 +58,10 @@ function AccountMenu({ themeToggle }: { themeToggle: boolean }) {
         {name.slice(0, 1).toUpperCase()}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
-        <DropdownMenuLabel className="truncate text-text-3">{user.email ?? user.name}</DropdownMenuLabel>
+        {/* GroupLabel은 Group 안에서만 동작(밖에 두면 메뉴를 여는 순간 화면 전체 오류, 2026-12-08 사용성 시험) */}
+        <DropdownMenuGroup>
+          <DropdownMenuLabel className="truncate text-text-3">{user.email ?? user.name}</DropdownMenuLabel>
+        </DropdownMenuGroup>
         <DropdownMenuItem onClick={() => router.push("/account")}>계정</DropdownMenuItem>
         {themeToggle && (
           <DropdownMenuItem onClick={() => setTheme(dark ? "light" : "dark")} closeOnClick={false}>

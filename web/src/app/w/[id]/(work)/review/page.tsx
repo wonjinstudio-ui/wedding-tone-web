@@ -348,7 +348,11 @@ export default function ReviewPage() {
                   {ADJ.map((d) => (
                     <SliderRow key={d.key} def={d} value={cur[d.key]} reset={0}
                       onChange={(x) => canAdjust && setDraft({ pid: sel.id, v: { ...cur, [d.key]: x } })}
-                      onCommit={() => { const dv = draft && draft.pid === sel.id ? draft.v : null; if (dv) commitAdj(dv); }} />
+                      onCommit={(v) => {
+                        if (!canAdjust) return;
+                        const dv = v !== undefined ? { ...cur, [d.key]: v } : draft && draft.pid === sel.id ? draft.v : null;
+                        if (dv) commitAdj(dv);
+                      }} />
                   ))}
                 </div>
                 <p className="mt-2 text-[11.5px] leading-snug text-text-3">여기서 바꾼 사진은 나중에 전체 적용을 다시 해도 그대로 남아요.</p>

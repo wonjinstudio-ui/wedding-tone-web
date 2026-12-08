@@ -89,7 +89,7 @@ export default function DownloadPage() {
         </p>
       </div>
 
-      <div className="mt-7 grid gap-8 lg:grid-cols-[minmax(0,1fr)_400px]">
+      <div className="mt-7 grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_400px]">
         <section>
           {pid != null ? (
             <figure>
@@ -298,7 +298,7 @@ function ShareSection({ id, title }: { id: string; title: string }) {
   );
 
   return (
-    <section className="mt-8 grid gap-8 rounded-[18px] bg-panel p-6 shadow-card lg:grid-cols-2 lg:gap-10 lg:p-7">
+    <section className="mt-8 grid grid-cols-1 gap-8 rounded-[18px] bg-panel p-6 shadow-card lg:grid-cols-2 lg:gap-10 lg:p-7">
       <div>
         <h2 className="text-[18px] font-bold">신랑·신부에게 보내기</h2>
         <p className="mt-1.5 text-sm leading-relaxed text-text-2">{COPY.share}</p>
