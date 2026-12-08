@@ -103,11 +103,13 @@ export default function FilterPage() {
 
         <section className="flex min-h-0 flex-col" aria-label="미리보기">
           <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line px-4 text-xs text-text-2">
-            미리보기 사진:
-            {refs.map((r, k) => (
-              <button key={r} onClick={() => setSample(k)} className={cn("rounded-md px-2 py-1 hover:bg-hover", k === sample && "bg-raised text-text")}>구역 {k + 1}</button>
-            ))}
-            <span className="ml-auto"><Kbd>Space</Kbd> 필터 전 · <Kbd>Z</Kbd> 100% 확대</span>
+            <span className="shrink-0 whitespace-nowrap">미리보기 사진:</span>
+            <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto [scrollbar-width:none]">
+              {refs.map((r, k) => (
+                <button key={r} onClick={() => setSample(k)} className={cn("shrink-0 whitespace-nowrap rounded-md px-2 py-1 hover:bg-hover", k === sample && "bg-raised text-text")}>구역 {k + 1}</button>
+              ))}
+            </div>
+            <span className="hidden shrink-0 whitespace-nowrap xl:inline"><Kbd>Space</Kbd> 필터 전 · <Kbd>Z</Kbd> 100% 확대</span>
           </div>
           <div className="min-h-0 flex-1">
             {pid !== undefined && (
