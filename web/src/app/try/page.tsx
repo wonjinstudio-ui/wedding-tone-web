@@ -13,8 +13,9 @@ import { OuterShell } from "@/components/app/outer-shell";
 import { api, ApiError, COPY, fmt, trialRenderUrl, type TrialStatus } from "@/lib/api";
 import { LIST } from "@/lib/entry";
 import { pickJpegs, uploadAll, type UploadState } from "@/lib/upload";
+import { checkTrial, needsWarning, readPhotoMeta, type TrialCheck } from "@/lib/trial-check";
 
-type Phase = "loading" | "pick" | "uploading" | "analyzing" | "ready" | "failed";
+type Phase = "loading" | "pick" | "checking" | "confirm" | "uploading" | "analyzing" | "ready" | "failed";
 
 export default function TryPage() {
   const [phase, setPhase] = useState<Phase>("loading");
@@ -22,6 +23,8 @@ export default function TryPage() {
   const [status, setStatus] = useState<TrialStatus | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const abort = useRef<AbortController | null>(null);
+  // 올리기 전 확인: 맞출 짝이 없을 것 같으면 먼저 묻고, 고른 사진은 여기 잠시 둠
+  const [pending, setPending] = useState<{ files: File[]; check: TrialCheck } | null>(null);
   const max = status?.trial.max_photos ?? 10;
   // 로그인한 작가가 보면 '가입하고 시작하기' 대신 '새 결혼식 만들기'(2026-12-08 사용성 시험). 실패해도 로그인 화면으로 보내지 않음
   const me = useQuery({ queryKey: ["me"], queryFn: api.me, retry: false });
@@ -51,6 +54,17 @@ export default function TryPage() {
     setErr(null);
     if (!jpgs.length) { setErr("JPG 사진이 없어요. 카메라 JPG 파일(.jpg)을 골라 주세요."); return; }
     if (jpgs.length > max) { setErr(`체험은 ${max}장까지예요. 지금 ${fmt.n(jpgs.length)}장이에요.`); return; }
+    // 올리기 전에 촬영 정보만 읽어 봄(앞부분 256KB). 기다리고 나서야 '맞출 짝 없음'을 보지 않게
+    setPhase("checking");
+    const metas = await Promise.all(jpgs.map(async (f) => readPhotoMeta(new Uint8Array(await f.slice(0, 256 * 1024).arrayBuffer()))))
+      .catch(() => null);
+    const check = metas ? checkTrial(metas) : null;
+    if (check && needsWarning(check)) { setPending({ files: jpgs, check }); setPhase("confirm"); return; }
+    await upload(jpgs);
+  }
+
+  async function upload(jpgs: File[]) {
+    setPending(null);
     const ac = new AbortController();
     abort.current = ac;
     setPhase("uploading");
@@ -65,7 +79,7 @@ export default function TryPage() {
 
   async function removeNow() {
     try { await api.trialDelete(); } catch { /* 이미 지워졌으면 그대로 */ }
-    setStatus(null); setSt(null); setErr(null); setPhase("pick");
+    setStatus(null); setSt(null); setErr(null); setPending(null); setPhase("pick");
   }
 
   const { getRootProps, getInputProps, isDragActive, open } = useDropzone({
@@ -92,15 +106,37 @@ export default function TryPage() {
         </h1>
         <p className="mt-3 max-w-[62ch] text-md text-text-2">{signedIn ? COPY.trySignedIn : COPY.try}</p>
 
-        {(phase === "pick" || phase === "loading") && (
+        {(phase === "pick" || phase === "loading" || phase === "checking") && (
           <div className={`mt-10 grid place-items-center rounded-[18px] border-2 border-dashed px-6 py-16 text-center transition-colors ${isDragActive ? "border-text bg-raised" : "border-line-strong/40 bg-panel"}`}>
             <p className="text-[22px] font-bold tracking-[-0.02em]">사진을 여기에 끌어다 놓으세요</p>
             <p className="mt-3 max-w-[52ch] text-sm leading-relaxed text-text-2">
-              같은 결혼식에서 밝기·색이 들쭉날쭉한 카메라 JPG를 {max}장까지 골라 주세요. 같은 장소의 사진이 섞여 있으면 차이가 잘 보여요.
+              카메라 JPG를 {max}장까지 골라 주세요. <b className="font-semibold text-text">한 장소에서 연달아 찍은 사진을 5장쯤씩</b> 넣어야 차이가 보여요.
+              예: 본식 홀 5장 + 야외 5장. 장소마다 한 장씩이면 맞출 짝이 없어요.
             </p>
-            <Button className="mt-8 h-12 rounded-xl px-6 text-[15px]" onClick={open} disabled={phase === "loading"}>사진 고르기</Button>
+            <Button className="mt-8 h-12 rounded-xl px-6 text-[15px]" onClick={open} disabled={phase !== "pick"}>{phase === "checking" ? "사진 살펴보는 중…" : "사진 고르기"}</Button>
             {err && <p role="alert" className="mt-5 text-sm text-danger-fg">{err}</p>}
             <p className="mt-8 text-xs text-text-3">{COPY.noTraining}</p>
+          </div>
+        )}
+
+        {phase === "confirm" && pending && (
+          <div role="alert" className="mt-10 max-w-[66ch] rounded-[14px] bg-raised px-5 py-4 text-sm leading-relaxed text-text-2">
+            <p className="text-md font-semibold text-text">이대로면 맞출 사진 짝이 없을 수 있어요</p>
+            <ul className="mt-2 list-disc space-y-1 pl-5">
+              {pending.check.paired < 2 && pending.check.total - pending.check.noExif - pending.check.unsupported > 0 && (
+                <li>고른 사진이 서로 5분 넘게 떨어져 찍혔어요. 한톤은 같은 빛에서 연달아 찍은 사진끼리 맞춰서, 장소마다 한 장씩이면 바뀌는 게 없어요.</li>
+              )}
+              {pending.check.noExif > 0 && (
+                <li>촬영 정보가 없는 사진 {fmt.n(pending.check.noExif)}장 — 보정 프로그램에서 내보냈거나 메신저로 받은 사진 같아요. 카메라에서 나온 JPG 그대로 골라 주세요.</li>
+              )}
+              {pending.check.unsupported > 0 && (
+                <li>아직 분석하지 못하는 기기의 사진 {fmt.n(pending.check.unsupported)}장(휴대폰 등) — 캐논·니콘·소니·후지필름 같은 카메라 JPG를 골라 주세요.</li>
+              )}
+            </ul>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Button className="h-10 rounded-xl" onClick={() => { setPending(null); setPhase("pick"); }}>다시 고르기</Button>
+              <Button variant="secondary" className="h-10 rounded-xl" onClick={() => upload(pending.files)}>그대로 올리기</Button>
+            </div>
           </div>
         )}
 
