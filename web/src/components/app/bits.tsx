@@ -79,13 +79,13 @@ export function Segmented<T extends string>({ value, options, onChange, ariaLabe
 }
 
 /** 브랜드 사진(public/brand). 아직 없으면 같은 칸을 옅은 바탕으로 */
-export function BrandImg({ name, alt, className }: { name: string; alt: string; className?: string }) {
+export function BrandImg({ name, alt, className, style }: { name: string; alt: string; className?: string; style?: React.CSSProperties }) {
   const [failed, setFailed] = useState(false);
   if (failed) return <div role="img" aria-label={alt} className={cn("bg-raised", className)} />;
   // 서버 그림에서 이미 실패한 경우(하이드레이션 전에 onError가 지나감)도 잡음
   const check = (el: HTMLImageElement | null) => { if (el && el.complete && el.naturalWidth === 0) setFailed(true); };
   // eslint-disable-next-line @next/next/no-img-element
-  return <img ref={check} src={`/brand/${name}`} alt={alt} className={cn("object-cover", className)} onError={() => setFailed(true)} />;
+  return <img ref={check} src={`/brand/${name}`} alt={alt} className={cn("object-cover", className)} style={style} onError={() => setFailed(true)} />;
 }
 
 export function Kbd({ children }: { children: React.ReactNode }) {

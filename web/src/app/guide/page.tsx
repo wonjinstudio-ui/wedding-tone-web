@@ -8,6 +8,7 @@ import { BrandImg } from "@/components/app/bits";
 import { SHORTCUTS } from "@/components/app/work-shell";
 import { COPY } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { FileCard, NameRowsPair, NameTips } from "@/components/app/name-guide";
 
 const TOC: [string, string, string, boolean?][] = [
   ["overview", "·", "한눈에 보기"], ["names", "★", "꼭 먼저: 파일 이름", true],
@@ -157,14 +158,8 @@ export default function GuidePage() {
                 ))}
               </div>
 
-              <div className="mt-[26px] grid gap-3.5 lg:grid-cols-2">
-                <NameRows ok title="✓ 이렇게 하면 바로 찾아져요" rows={[["IMG_6978.CR3", "IMG_6978.JPG"], ["IMG_7012.CR3", "IMG_7012.JPG"]]} note="카메라가 붙인 이름 그대로." />
-                <NameRows title="✕ 이러면 하나씩 찾아야 해요" rows={[["IMG_6978.CR3", "김지수_본식_001.jpg"], ["IMG_7012.CR3", "IMG_7012-편집.jpg"]]} note="JPG 이름만 바꾸거나, 다른 이름으로 다시 저장한 경우." />
-              </div>
-              <Tip className="bg-panel">
-                <b>RAW로만 찍는다면?</b> 라이트룸에서 JPG로 내보낼 때 &apos;파일 이름 바꾸기&apos;를 끄고 원래 이름으로 내보내세요. 그 JPG를 한톤에 올리면 똑같이 동작해요.<br />
-                <b>카메라 두 대로 찍는다면?</b> 두 카메라가 같은 번호(IMG_0001)를 쓰면 이름이 겹쳐요. 촬영 전에 한 대의 <b>카메라 설정 → 파일 이름 앞글자</b>를 바꿔 두세요(예: A_6978, B_6978).
-              </Tip>
+              <NameRowsPair className="mt-[26px]" />
+              <Tip className="bg-panel"><NameTips /></Tip>
             </div>
           </Section>
 
@@ -394,7 +389,7 @@ export default function GuidePage() {
               </div>
               <Tip className="bg-panel">
                 <b>메모는 어떻게 봐요?</b> &apos;메모 포함 목록 복사&apos;를 누르면 <code className="text-[13px]">IMG_6978 — 얼굴을 조금 밝게</code>처럼 한 줄에 한 장씩 복사돼요. 메모장에 붙여 두고 보정할 때 참고하세요.<br />
-                <b>목록은 14일 뒤 결혼식과 함께 지워져요.</b> 그 전에 복사해 두세요.
+                <b>하트·메모는 링크가 닫히거나 결혼식 보관 기간(14일)이 끝나면, 둘 중 늦은 때 지워져요.</b> 그 전에 복사해 두세요. 링크는 만든 날부터 30일 열리고, 다운로드 화면에서 30일씩(최대 90일) 늘릴 수 있어요.
               </Tip>
             </div>
           </Section>
@@ -407,7 +402,7 @@ export default function GuidePage() {
                 ["'장면'이 뭐예요?", "같은 빛에서 찍힌 사진 묶음이에요. 신부 대기실 창가, 본식 홀 조명, 해 질 녘 야외처럼 빛이 다르면 다른 장면이 돼요. 한톤이 자동으로 나눠요."],
                 ["기준 사진은 꼭 한톤이 고른 걸 써야 하나요?", "아니요. '다른 사진을 기준으로 바꾸기'로 언제든 바꿀 수 있어요. 그 장면의 빛을 가장 잘 대표하는 사진이 좋아요."],
                 ["직접 맞춘 사진이 나중에 바뀌지는 않나요?", "바뀌지 않아요. 나머지 사진에 다시 적용해도 작가님이 직접 맞춘 사진은 그대로 남아요."],
-                ["사진은 얼마나 보관돼요? 다른 데 쓰이나요?", `${COPY.retention} ${COPY.noTraining}`],
+                ["사진은 얼마나 보관돼요? 다른 데 쓰이나요?", `${COPY.retention} ${COPY.retentionLink} ${COPY.noTraining}`],
                 ["신랑·신부도 가입해야 하나요?", "아니요. 링크와 비밀번호 4자리만 있으면 휴대폰에서 바로 열려요."],
               ].map(([q, a], i) => (
                 <details key={q} open={i === 0} className="group border-b border-line py-4">
@@ -425,33 +420,7 @@ export default function GuidePage() {
   );
 }
 
-function FileCard({ ext, desc }: { ext: string; desc: string }) {
-  return (
-    <div className="flex items-center gap-3.5 rounded-[14px] bg-panel p-3.5 shadow-card">
-      <Img s={1} className="h-14 w-[84px] shrink-0 rounded-md" />
-      <div className="min-w-0">
-        <div className="whitespace-nowrap text-[15px] font-bold tracking-[-0.01em] sm:text-[17px]">
-          <em className="rounded bg-[oklch(0.84_0.12_86)] px-[3px] not-italic text-[oklch(0.2_0_0)]">IMG_6978</em>.{ext}
-        </div>
-        <div className="text-[13px] text-text-2">{desc}</div>
-      </div>
-    </div>
-  );
-}
 
-function NameRows({ ok, title, rows, note }: { ok?: boolean; title: string; rows: [string, string][]; note: string }) {
-  return (
-    <div className="rounded-[14px] bg-panel px-[18px] py-4 text-[14px]">
-      <div className={cn("flex items-center gap-2 text-[15px] font-bold", ok ? "text-success-fg" : "text-danger-fg")}>{title}</div>
-      {rows.map(([a, b]) => (
-        <div key={a + b} className="flex justify-between gap-3 border-b border-line py-1.5 text-text-2 last-of-type:border-0">
-          <code className="font-mono text-[13px]">{a}</code><code className="font-mono text-[13px]">{b}</code>
-        </div>
-      ))}
-      <p className="mt-2 text-text-2">{note}</p>
-    </div>
-  );
-}
 
 function LrCard({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
   return (

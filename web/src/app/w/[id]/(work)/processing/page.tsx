@@ -2,7 +2,7 @@
 // ④ 사진 분석(옛 '처리'): 단계별 진행 · 남은 시간 · "창을 닫아도 계속돼요" · 탭 제목 진행률 · 끝나면 알림. DESIGN.md 12절
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
@@ -19,6 +19,8 @@ const STEPS: [string[], string][] = [
   [["얼굴 위치·선명도", "분석(", "인물 묶기", "셀렉 표시", "사람 분리", "얼굴 오검출 거르기"], "얼굴과 흔들림 살펴보기"],
   [["구역", "카메라 맞추기"], "장면 나누기"], [["밝기 특징"], "사진별 밝기 정리"],
 ];
+
+const noop = () => () => {};
 
 export default function ProcessingPage() {
   const { id } = useParams<{ id: string }>();
@@ -54,7 +56,10 @@ export default function ProcessingPage() {
       new Notification("사진 분석이 끝났어요", { body: `${w?.title} — 기준 사진 보정을 시작할 수 있어요` });
     }
   }, [done, w?.title]);
-  const [perm, setPerm] = useState(typeof Notification !== "undefined" ? Notification.permission : "denied");
+  // 알림 허락 상태: 서버 그림에는 없으므로 처음엔 'denied'로 그리고 브라우저에서 읽음(하이드레이션 불일치 방지, 2026-12-08)
+  const sysPerm = useSyncExternalStore(noop, () => (typeof Notification !== "undefined" ? Notification.permission : "denied"), () => "denied" as NotificationPermission);
+  const [asked, setPerm] = useState<NotificationPermission | null>(null);
+  const perm = asked ?? sysPerm;
 
   const result = q.data?.jobs.find((j) => j.kind === "prepare" && j.state === "done")?.result as
     { photos?: number; zones?: { zone: number }[]; fix_queue?: number[]; warnings?: string[] } | undefined;

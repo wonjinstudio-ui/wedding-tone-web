@@ -7,7 +7,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { Bar } from "@/components/app/bits";
-import { FrameStack } from "@/components/app/art";
+import { BrandImg } from "@/components/app/bits";
+import { NameGuideDialog } from "@/components/app/name-guide";
+import { ArrowLeft } from "lucide-react";
 import { api, ApiError, COPY, fmt } from "@/lib/api";
 import { pickJpegs, sameNameCount, uploadAll, type UploadState } from "@/lib/upload";
 import { useWedding } from "@/lib/hooks";
@@ -88,6 +90,7 @@ export default function UploadPage() {
       <div className="grid w-full max-w-[1000px] items-center gap-14 md:grid-cols-[1fr_320px]">
         {!st ? (
           <div>
+            <BackLink />
             <p className="text-sm text-text-3">1 · 업로드</p>
             <h1 className="mt-3 text-[32px] font-semibold leading-tight tracking-[-0.02em]">
               {isDragActive ? "놓으면 올리기 시작해요" : "촬영 폴더를 이 화면에 끌어다 놓으세요"}
@@ -129,6 +132,7 @@ export default function UploadPage() {
           </div>
         ) : (
           <div>
+            {!busy && <BackLink />}
             <p className="text-sm text-text-3">1 · 업로드</p>
             <h1 className="mt-3 text-[32px] font-semibold leading-tight tracking-[-0.02em]">
               {st.finished ? (stopped ? "올리다 멈췄어요" : st.failed.length ? "몇 장은 확인이 필요해요" : "다 올렸어요") : "올리는 중"}
@@ -179,22 +183,35 @@ export default function UploadPage() {
             {!busy && <NameNote />}
           </div>
         )}
-        <FrameStack className="hidden max-w-[320px] opacity-90 md:block" />
+        <BrandImg name="upload-stack.jpg" alt="" className="hidden aspect-[4/3] w-full max-w-[320px] rounded-[18px] md:block" />
       </div>
       <p className="absolute bottom-5 left-6 right-6 text-xs text-text-3">{COPY.payWhen} {COPY.retention} {COPY.noTraining}</p>
     </div>
   );
 }
 
-/** 파일 이름 안내(사용 설명서 #names와 같은 말) */
-function NameNote() {
+/** 결혼식 목록으로(올리는 중에는 숨김 — 나가면 업로드가 멈춤) */
+function BackLink() {
   return (
-    <p className="mt-6 flex items-start gap-2 rounded-lg bg-raised px-3.5 py-2.5 text-[13px] leading-relaxed text-text-2">
-      <span aria-hidden className="mt-[7px] size-1.5 shrink-0 rounded-full bg-warn-fg" />
-      <span>
-        카메라가 붙인 이름 그대로 올려 주세요. 원본과 이름이 같아야 신랑·신부가 고른 사진의 원본을 바로 찾을 수 있어요.{" "}
-        <Link href="/guide#names" className="font-medium text-text underline underline-offset-4">자세히 →</Link>
-      </span>
-    </p>
+    <Link href="/" className="-ml-2 mb-6 inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm text-text-2 hover:bg-hover hover:text-text">
+      <ArrowLeft className="size-4" aria-hidden />결혼식 목록
+    </Link>
+  );
+}
+
+/** 파일 이름 안내. '자세히'는 사용 설명서 전체로 가지 않고 이 내용만 창으로 보여 줌(2026-12-08 대표님 요청) */
+function NameNote() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <p className="mt-6 flex items-start gap-2 rounded-lg bg-raised px-3.5 py-2.5 text-[13px] leading-relaxed text-text-2">
+        <span aria-hidden className="mt-[7px] size-1.5 shrink-0 rounded-full bg-warn-fg" />
+        <span>
+          카메라가 붙인 이름 그대로 올려 주세요. 원본과 이름이 같아야 신랑·신부가 고른 사진의 원본을 바로 찾을 수 있어요.{" "}
+          <button type="button" onClick={() => setOpen(true)} className="font-medium text-text underline underline-offset-4">자세히 →</button>
+        </span>
+      </p>
+      <NameGuideDialog open={open} onOpenChange={setOpen} />
+    </>
   );
 }
