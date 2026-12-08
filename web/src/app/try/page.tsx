@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Bar } from "@/components/app/bits";
 import { OuterShell } from "@/components/app/outer-shell";
 import { api, ApiError, COPY, fmt, trialRenderUrl, type TrialStatus } from "@/lib/api";
+import { LIST } from "@/lib/entry";
 import { pickJpegs, uploadAll, type UploadState } from "@/lib/upload";
 
 type Phase = "loading" | "pick" | "uploading" | "analyzing" | "ready" | "failed";
@@ -164,7 +165,7 @@ export default function TryPage() {
                 <p className="mt-1 text-sm text-text-2">{COPY.trial} {COPY.noPay}</p>
               </div>
               {signedIn
-                ? <Button className="h-12 rounded-xl px-6 text-[15px]" render={<Link href="/?new=1" />} nativeButton={false}>새 결혼식 만들기</Button>
+                ? <Button className="h-12 rounded-xl px-6 text-[15px]" render={<Link href={`${LIST}?new=1`} />} nativeButton={false}>새 결혼식 만들기</Button>
                 : <Button className="h-12 rounded-xl px-6 text-[15px]" render={<Link href="/login?mode=signup" />} nativeButton={false}>가입하고 시작하기</Button>}
             </div>
             <p className="mt-6 text-sm text-text-3">

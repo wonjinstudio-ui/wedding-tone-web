@@ -11,6 +11,7 @@ import { BrandImg } from "@/components/app/bits";
 import { NameGuideDialog } from "@/components/app/name-guide";
 import { ArrowLeft } from "lucide-react";
 import { api, ApiError, COPY, fmt } from "@/lib/api";
+import { LIST } from "@/lib/entry";
 import { pickJpegs, sameNameCount, uploadAll, type UploadState } from "@/lib/upload";
 import { useWedding } from "@/lib/hooks";
 
@@ -193,7 +194,7 @@ export default function UploadPage() {
 /** 결혼식 목록으로(올리는 중에는 숨김 — 나가면 업로드가 멈춤) */
 function BackLink() {
   return (
-    <Link href="/" className="-ml-2 mb-6 inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm text-text-2 hover:bg-hover hover:text-text">
+    <Link href={LIST} className="-ml-2 mb-6 inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm text-text-2 hover:bg-hover hover:text-text">
       <ArrowLeft className="size-4" aria-hidden />결혼식 목록
     </Link>
   );

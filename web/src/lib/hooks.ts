@@ -6,16 +6,25 @@ import { useEffect } from "react";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { api, ApiError, type AccountPrefs, type LookAdj, type LookSpec, type SkinTone, type Wedding } from "./api";
+import { LIST } from "./entry";
 export type { LookAdj } from "./api";
 
 export const ZONE_COLORS = ["#f2a541", "#e86f5c", "#5b9bd5", "#7cc4a4", "#b38fdc", "#d9c45a"];
 export const zoneColor = (z: number) => ZONE_COLORS[z % ZONE_COLORS.length];
 
+type Router = ReturnType<typeof useRouter>;
+
+/** 세션이 끝났으면(401) 남은 로그인 쿠키를 지우고 /login 으로. 쿠키가 남으면 `/` → 목록 → /login만 돌아 소개 페이지를 못 봄(설계 6절).
+ *  서버의 로그아웃은 세션 없이도 쿠키를 지움. 실패해도 /login 으로 */
+function toLogin(router: Router) {
+  void api.logout().catch(() => {}).finally(() => router.replace("/login"));
+}
+
 /** 로그인 안 했으면 /login 으로 */
 export function useMe() {
   const router = useRouter();
   const q = useQuery({ queryKey: ["me"], queryFn: api.me });
-  useEffect(() => { if (q.error instanceof ApiError && q.error.status === 401) router.replace("/login"); }, [q.error, router]);
+  useEffect(() => { if (q.error instanceof ApiError && q.error.status === 401) toLogin(router); }, [q.error, router]);
   return q;
 }
 
@@ -28,8 +37,8 @@ export function useWedding(id: string) {
     refetchInterval: (query) => (query.state.data?.wedding.job && ["queued", "running"].includes(query.state.data.wedding.job.state) ? 1500 : false),
   });
   useEffect(() => {
-    if (q.error instanceof ApiError && q.error.status === 401) router.replace("/login");
-    if (q.error instanceof ApiError && q.error.status === 404) router.replace("/");
+    if (q.error instanceof ApiError && q.error.status === 401) toLogin(router);
+    if (q.error instanceof ApiError && q.error.status === 404) router.replace(LIST);
   }, [q.error, router]);
   return q;
 }

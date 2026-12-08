@@ -20,7 +20,8 @@ echo "== 2/5 API 서버·웹 화면(노드) 패키지"
 cd $D/app/web/web
 as npm ci --no-audit --no-fund
 echo "== 3/5 웹 화면 완성본 만들기"
-as env API_ORIGIN=http://127.0.0.1:8781 NEXT_TELEMETRY_DISABLED=1 npm run build
+# WEB_ORIGIN: 소개 페이지(`/`)는 빌드 때 미리 그려서 공유 미리보기 그림 주소의 도메인이 이때 박힘(wsnap.env 값, sudo가 환경을 지우므로 직접 넘김)
+as env API_ORIGIN=http://127.0.0.1:8781 WEB_ORIGIN="${WEB_ORIGIN:-}" NEXT_TELEMETRY_DISABLED=1 npm run build
 
 echo "== 4/5 자동 실행·HTTPS·백업 설정"
 cp $HERE/systemd/*.service $HERE/systemd/*.timer /etc/systemd/system/

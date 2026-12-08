@@ -229,7 +229,8 @@ async function oauthCallback(ctx, req, res, { provider }) {
   const token = crypto.randomBytes(32).toString('base64url');
   ctx.db.app.run('INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?,?,?,?)',
     sha256(token), user.id, now(), isoAfter(ctx.cfg.sessionDays));
-  redirect(res, `${ctx.cfg.webOrigin}/`, { 'Set-Cookie': [
+  // 로그인 뒤 결혼식 목록으로(2026-12-08 메인 페이지: `/`는 소개 페이지)
+  redirect(res, `${ctx.cfg.webOrigin}/weddings`, { 'Set-Cookie': [
     cookie(SESSION_COOKIE, token, { maxAge: ctx.cfg.sessionDays * 86400, secure: ctx.cfg.prod }),
     cookie(STATE_COOKIE, '', { maxAge: 0, path: '/api/auth' })] });
 }

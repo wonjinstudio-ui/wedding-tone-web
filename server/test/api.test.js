@@ -516,7 +516,7 @@ test('구글 로그인 흐름(가짜 구글): state 확인 → 계정 만들기 
   r = await call('GET', `/api/auth/google/callback?code=good&state=WRONG`, { redirect: 'manual', headers: { Cookie: stateCookie } });
   assert.match(r.headers.get('location'), /^http:\/\/web\.test\/login\?error=/);
   r = await call('GET', `/api/auth/google/callback?code=good&state=${state}`, { redirect: 'manual', headers: { Cookie: stateCookie } });
-  assert.equal(r.headers.get('location'), 'http://web.test/');
+  assert.equal(r.headers.get('location'), 'http://web.test/weddings');   // 로그인 뒤 결혼식 목록(2026-12-08 메인 페이지)
   const sess = r.headers.getSetCookie().find((c) => c.startsWith('ws_session='));
   assert.ok(sess);
   const me1 = await call('GET', '/api/me', { headers: { Cookie: sess.split(';')[0] } });

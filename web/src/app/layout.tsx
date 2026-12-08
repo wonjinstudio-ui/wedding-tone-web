@@ -12,6 +12,9 @@ const pretendard = localFont({
 });
 
 export const metadata: Metadata = {
+  // 공유 미리보기 그림(/brand/og.jpg) 주소의 도메인. 서버의 WEB_ORIGIN과 같은 값(비밀값 아님).
+  // `/`는 미리 그려 두는 페이지라 이 값이 `next build` 때 박힘 → 빌드할 때 환경에 있어야 함(deploy/install.sh가 넘김). 빈 값이면 로컬 주소
+  metadataBase: new URL(process.env.WEB_ORIGIN || "http://localhost:5173"),
   title: "한톤 — 결혼식 전체 톤·밝기 맞추기",
   description: "장면마다 기준 사진 한 장과 40장쯤만 직접 맞추면 결혼식 전체를 그 색으로 맞춰 드려요.",
 };

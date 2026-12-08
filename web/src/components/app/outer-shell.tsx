@@ -7,6 +7,7 @@ import { useTheme } from "next-themes";
 import { cn } from "cn";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { api } from "@/lib/api";
+import { LIST } from "@/lib/entry";
 import { Logo } from "./bits";
 import { useMounted } from "./theme";
 
@@ -14,12 +15,15 @@ export function OuterShell({ children, active, width = "narrow", themeToggle = t
   children: React.ReactNode; active?: "weddings" | "guide"; width?: "narrow" | "wide"; themeToggle?: boolean;
 }) {
   const box = width === "wide" ? "max-w-[1200px]" : "max-w-[1040px]";
+  // 로고: 로그인했으면 결혼식 목록, 안 했으면 소개 페이지(설계 3-1). 사용 설명서·약관·체험은 로그인 없이도 열림. 계정 메뉴와 같은 키라 한 번만 읽음
+  const me = useQuery({ queryKey: ["me"], queryFn: api.me, retry: false });
+  const signedIn = !!me.data?.user;
   return (
     <div className="min-h-screen bg-page text-text">
       <header className="sticky top-0 z-30 border-b border-line bg-page/85 backdrop-blur-md">
         <nav className={cn("mx-auto flex h-[60px] items-center gap-7 px-6", box)} aria-label="주 메뉴">
-          <Link href="/" aria-label="한톤 처음 화면" className="mr-2"><Logo /></Link>
-          <NavLink href="/" on={active === "weddings"}>결혼식</NavLink>
+          <Link href={signedIn ? LIST : "/"} aria-label={signedIn ? "결혼식 목록으로" : "한톤 처음 화면"} className="mr-2"><Logo /></Link>
+          <NavLink href={LIST} on={active === "weddings"}>결혼식</NavLink>
           <NavLink href="/guide" on={active === "guide"}>사용 설명서</NavLink>
           <span className="flex-1" />
           <AccountMenu themeToggle={themeToggle} />

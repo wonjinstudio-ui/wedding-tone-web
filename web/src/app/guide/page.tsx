@@ -9,6 +9,7 @@ import { SHORTCUTS } from "@/components/app/work-shell";
 import { COPY } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { FileCard, NameRowsPair, NameTips } from "@/components/app/name-guide";
+import { GUIDE_FAQ } from "@/content/faq";
 
 const TOC: [string, string, string, boolean?][] = [
   ["overview", "·", "한눈에 보기"], ["names", "★", "꼭 먼저: 파일 이름", true],
@@ -397,15 +398,8 @@ export default function GuidePage() {
           {/* 자주 묻는 질문 */}
           <Section id="faq" step="자주 묻는 질문" title="헷갈릴 때">
             <div className="mt-3">
-              {[
-                ["JPG 이름을 이미 바꿔서 올렸어요.", "보정과 다운로드는 그대로 돼요. 다만 셀렉 목록의 이름이 원본과 달라서 라이트룸에서 바로 걸러지지 않아요. 다음 결혼식부터는 카메라가 붙인 이름 그대로 올려 주세요."],
-                ["'장면'이 뭐예요?", "같은 빛에서 찍힌 사진 묶음이에요. 신부 대기실 창가, 본식 홀 조명, 해 질 녘 야외처럼 빛이 다르면 다른 장면이 돼요. 한톤이 자동으로 나눠요."],
-                ["기준 사진은 꼭 한톤이 고른 걸 써야 하나요?", "아니요. '다른 사진을 기준으로 바꾸기'로 언제든 바꿀 수 있어요. 그 장면의 빛을 가장 잘 대표하는 사진이 좋아요."],
-                ["직접 맞춘 사진이 나중에 바뀌지는 않나요?", "바뀌지 않아요. 나머지 사진에 다시 적용해도 작가님이 직접 맞춘 사진은 그대로 남아요."],
-                ["사진은 얼마나 보관돼요? 다른 데 쓰이나요?", `${COPY.retention} ${COPY.retentionLink} ${COPY.noTraining}`],
-                ["신랑·신부도 가입해야 하나요?", "아니요. 링크와 비밀번호 4자리만 있으면 휴대폰에서 바로 열려요."],
-              ].map(([q, a], i) => (
-                <details key={q} open={i === 0} className="group border-b border-line py-4">
+              {GUIDE_FAQ.map(({ key, q, a }, i) => (
+                <details key={key} open={i === 0} className="group border-b border-line py-4">
                   <summary className="flex cursor-pointer list-none justify-between gap-4 text-[16px] font-semibold [&::-webkit-details-marker]:hidden">
                     {q}<span className="text-[20px] font-normal leading-none text-text-3 group-open:hidden" aria-hidden>+</span><span className="hidden text-[20px] font-normal leading-none text-text-3 group-open:inline" aria-hidden>−</span>
                   </summary>
