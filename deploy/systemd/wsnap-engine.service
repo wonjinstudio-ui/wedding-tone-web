@@ -1,5 +1,5 @@
 [Unit]
-Description=웨딩 톤 엔진 API (미리보기·기준 컷·흰색 찍기)
+Description=한톤 엔진 API (미리보기·기준 컷·흰색 찍기)
 After=network.target
 
 [Service]

@@ -39,7 +39,7 @@ export default function ProcessingPage() {
     if (dp > 0.02 && dt > 3) setEta(((1 - p) / (dp / dt)) * 1.15);
   }, [p, job]);
 
-  useEffect(() => { document.title = failed ? "처리 실패 · 웨딩 톤" : done ? "처리 끝 · 웨딩 톤" : `(${Math.round(p * 100)}%) 처리 중`; }, [p, done, failed]);
+  useEffect(() => { document.title = failed ? "처리 실패 · 한톤" : done ? "처리 끝 · 한톤" : `(${Math.round(p * 100)}%) 처리 중`; }, [p, done, failed]);
   const notified = useRef(false);
   useEffect(() => {
     if (done && !notified.current && typeof Notification !== "undefined" && Notification.permission === "granted" && document.hidden) {

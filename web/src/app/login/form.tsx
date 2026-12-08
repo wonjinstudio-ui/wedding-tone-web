@@ -86,7 +86,7 @@ export function LoginForm({ hero }: { hero: string | null }) {
       <section className="flex flex-col justify-center px-6 py-12 sm:px-12">
         <div className="mx-auto w-full max-w-[400px] rounded-3xl bg-panel p-8 shadow-soft sm:p-10">
           <Logo className="mb-8 lg:hidden" />
-          <h2 className="font-display text-[28px] tracking-[-0.01em]">{mode === "login" ? "웨딩 톤에 오신 걸 환영해요" : "시작해 볼까요"}</h2>
+          <h2 className="font-display text-[28px] tracking-[-0.01em]">{mode === "login" ? "한톤에 오신 걸 환영해요" : "시작해 볼까요"}</h2>
           <p className="mt-2 text-[15px] text-text-2">{COPY.trial}</p>
 
           <div className="mt-7 space-y-2.5">

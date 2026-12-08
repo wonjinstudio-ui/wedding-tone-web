@@ -1,5 +1,5 @@
 [Unit]
-Description=웨딩 톤 API 서버 (가입·업로드·작업·다운로드)
+Description=한톤 API 서버 (가입·업로드·작업·다운로드)
 After=network.target
 
 [Service]

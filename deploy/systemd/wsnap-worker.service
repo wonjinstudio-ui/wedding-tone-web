@@ -1,5 +1,5 @@
 [Unit]
-Description=웨딩 톤 워커 (분석·옮기기·내보내기·삭제)
+Description=한톤 워커 (분석·옮기기·내보내기·삭제)
 After=network.target
 
 [Service]

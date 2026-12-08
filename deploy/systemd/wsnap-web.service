@@ -1,5 +1,5 @@
 [Unit]
-Description=웨딩 톤 웹 화면 (Next.js 완성본)
+Description=한톤 웹 화면 (Next.js 완성본)
 After=network.target
 
 [Service]

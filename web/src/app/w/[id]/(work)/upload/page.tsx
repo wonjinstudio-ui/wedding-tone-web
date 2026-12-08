@@ -31,7 +31,7 @@ export default function UploadPage() {
     window.addEventListener("beforeunload", h);
     return () => window.removeEventListener("beforeunload", h);
   }, [busy]);
-  useEffect(() => { document.title = busy && st ? `(${Math.round((st.done / Math.max(st.total, 1)) * 100)}%) 업로드 중` : "업로드 · 웨딩 톤"; }, [busy, st]);
+  useEffect(() => { document.title = busy && st ? `(${Math.round((st.done / Math.max(st.total, 1)) * 100)}%) 업로드 중` : "업로드 · 한톤"; }, [busy, st]);
 
   async function start(files: File[]) {
     const jpgs = pickJpegs(files);

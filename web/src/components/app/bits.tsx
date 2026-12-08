@@ -8,7 +8,7 @@ export function Logo({ className }: { className?: string }) {
   return (
     <span className={cn("inline-flex items-center gap-2", className)}>
       <LogoMark size={26} />
-      <span className="font-display text-[19px] tracking-[-0.01em]">웨딩 톤</span>
+      <span className="font-display text-[19px] tracking-[-0.01em]">한톤</span>
     </span>
   );
 }

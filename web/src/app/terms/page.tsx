@@ -2,7 +2,7 @@
 import { LegalDoc } from "@/components/app/legal-doc";
 import { TERMS, TERMS_VERSION } from "@/content/legal";
 
-export const metadata = { title: "이용 약관 · 웨딩 톤" };
+export const metadata = { title: "이용 약관 · 한톤" };
 export default function TermsPage() {
   return <LegalDoc md={TERMS} version={TERMS_VERSION} />;
 }

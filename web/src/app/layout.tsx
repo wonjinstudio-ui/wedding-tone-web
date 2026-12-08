@@ -16,7 +16,7 @@ const pretendard = localFont({
 const gowun = Gowun_Batang({ weight: ["400", "700"], subsets: ["latin"], variable: "--font-gowun", display: "swap", preload: false });
 
 export const metadata: Metadata = {
-  title: "웨딩 톤 — 결혼식 전체 톤·밝기 맞추기",
+  title: "한톤 — 결혼식 전체 톤·밝기 맞추기",
   description: "기준 컷 몇 장과 40~50장만 손보면 결혼식 전체를 그 색으로 맞춰 드려요.",
 };
 

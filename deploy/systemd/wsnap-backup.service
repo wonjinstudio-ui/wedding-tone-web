@@ -1,5 +1,5 @@
 [Unit]
-Description=웨딩 톤 데이터베이스 백업
+Description=한톤 데이터베이스 백업
 
 [Service]
 Type=oneshot
