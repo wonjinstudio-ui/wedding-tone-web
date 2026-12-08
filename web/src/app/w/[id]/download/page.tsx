@@ -382,7 +382,7 @@ function ShareSection({ id, title }: { id: string; title: string }) {
                 {copied === "notes" ? <Check /> : <Copy />}메모 포함 목록 복사</Button>
             </div>
             <p className="mt-2 text-[13px] leading-relaxed text-text-3">
-              원본과 파일 이름이 같으면 라이트룸 라이브러리 텍스트 필터(파일 이름 · 포함)에 붙여 넣어 바로 찾을 수 있어요.{" "}
+              원본과 파일 이름이 같으면 라이트룸 라이브러리 텍스트 필터에 붙여 넣어 바로 찾을 수 있어요. 필터를 &apos;파일 이름&apos;과 &apos;포함&apos;으로 바꿔 주세요(&apos;모두 포함&apos;이면 아무것도 안 나와요).{" "}
               <Link href="/guide#lr" className="text-text-2 underline underline-offset-4 hover:text-text">자세히 →</Link>
             </p>
           </div>

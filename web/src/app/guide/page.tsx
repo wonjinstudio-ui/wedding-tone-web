@@ -369,11 +369,16 @@ export default function GuidePage() {
                   <div className="overflow-hidden rounded-[10px] border border-[oklch(0.33_0_0)] bg-[oklch(0.27_0_0)] text-[12px] text-[oklch(0.88_0_0)]">
                     <div className="flex gap-3.5 bg-[oklch(0.23_0_0)] px-2.5 py-[7px] text-[oklch(0.68_0_0)]"><span>라이브러리 필터:</span><b className="font-semibold text-white">텍스트</b><span>속성</span><span>메타데이터</span></div>
                     <div className="flex flex-wrap items-center gap-1.5 px-2.5 py-2">
-                      <span className="rounded bg-[oklch(0.35_0_0)] px-2 py-[3px]">파일 이름 ▾</span><span className="rounded bg-[oklch(0.35_0_0)] px-2 py-[3px]">포함 ▾</span>
+                      <span className="rounded bg-[oklch(0.35_0_0)] px-2 py-[3px]">파일 이름 ▾</span><span className="rounded bg-[oklch(0.35_0_0)] px-2 py-[3px] font-semibold text-white outline outline-[1.5px] outline-[oklch(0.9_0.18_95)]">포함 ▾</span>
                       <span className="min-w-[140px] flex-1 rounded bg-[oklch(0.17_0_0)] px-2 py-1 font-mono text-[11px] text-white outline outline-[1.5px] outline-[oklch(0.9_0.18_95)]">IMG_6978 IMG_7012 IMG_7231 …</span>
                     </div>
                   </div>
-                  <p className="mt-2 text-[13px] text-text-2">단축키 <K>⌘</K>+<K>F</K>로 텍스트 필터를 바로 열 수 있어요.</p>
+                  <p className="mt-2.5 text-[14px] text-text-2">
+                    <K>⌘</K>+<K>F</K>로 텍스트 필터를 열고, 앞 칸은 <b className="text-text">파일 이름</b>, 가운데 칸은 <b className="text-text">포함</b>으로 고른 뒤 붙여 넣어요.
+                  </p>
+                  <p className="mt-1.5 text-[13px] text-text-2">
+                    <b className="text-text">가운데 칸이 &apos;모두 포함&apos;이면 아무것도 안 나와요.</b> 텍스트 필터는 처음에 &apos;모두 포함&apos;으로 열리니 꼭 &apos;포함&apos;으로 바꿔 주세요.
+                  </p>
                 </LrCard>
                 <LrCard n={4} title="고른 원본만 남아요">
                   <div className="grid grid-cols-4 gap-[5px] rounded-lg bg-[oklch(0.23_0_0)] p-1.5">
