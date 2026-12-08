@@ -26,7 +26,8 @@ export function checkPassword(pw, stored) {
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
 
 function publicUser(u) {
-  return { id: u.id, email: u.email, name: u.name, free_weddings_left: u.free_weddings_left, created_at: u.created_at, has_password: !!u.password_hash };
+  return { id: u.id, email: u.email, name: u.name, free_weddings_left: u.free_weddings_left, created_at: u.created_at, has_password: !!u.password_hash,
+    sub_until: u.sub_until && u.sub_until > now() ? u.sub_until : null };
 }
 
 function createUser(ctx, { email, passwordHash = null, name = null }) {
@@ -62,7 +63,7 @@ export function requireUser(ctx, req) {
 }
 
 /** 접속한 사람의 IP. 서버 앞에 Caddy(HTTPS)를 두면 모든 접속이 127.0.0.1로 보이므로, TRUST_PROXY=1이면 앞단이 붙인 X-Forwarded-For의 첫 주소를 씀 */
-function clientIp(ctx, req) {
+export function clientIp(ctx, req) {
   if (ctx.cfg.trustProxy) {
     const f = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
     if (f) return f;

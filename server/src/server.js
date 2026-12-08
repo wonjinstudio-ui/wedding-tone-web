@@ -7,6 +7,8 @@ import { makeStorage } from './storage.js';
 import { Router, HttpError, send } from './http.js';
 import { authRoutes } from './auth.js';
 import { weddingRoutes, sweepExpired } from './weddings.js';
+import { shareRoutes } from './share.js';
+import { trialRoutes, sweepTrials } from './trial.js';
 
 export function createApp(cfg = config) {
   const ctx = { cfg, db: openDbs(cfg), storage: makeStorage(cfg) };
@@ -14,6 +16,8 @@ export function createApp(cfg = config) {
   router.add('GET', '/api/health', (c, req, res) => send(res, 200, { ok: true }));
   authRoutes(router);
   weddingRoutes(router);
+  shareRoutes(router);
+  trialRoutes(router);
 
   const server = http.createServer(async (req, res) => {
     const t0 = Date.now();
@@ -43,7 +47,14 @@ export function createApp(cfg = config) {
     }
     if (!cfg.quiet) console.log(`[API] ${req.method} ${req.url.split('?')[0]} ${res.statusCode} ${Date.now() - t0}ms`);
   });
-  const timer = setInterval(() => { try { const n = sweepExpired(ctx); if (n) console.log(`[API] 보관 기간 지난 결혼식 ${n}건 삭제 요청`); } catch (e) { console.error(e); } }, 3600e3);
+  // 10분마다: 보관 기간(14일) 지난 결혼식, 1시간 지난 가입 전 체험 지우기
+  const sweep = () => {
+    try {
+      const n = sweepExpired(ctx); if (n) console.log(`[API] 보관 기간 지난 결혼식 ${n}건 삭제 요청`);
+      const t = sweepTrials(ctx); if (t) console.log(`[API] 시간 지난 체험 ${t}건 삭제 요청`);
+    } catch (e) { console.error(e); }
+  };
+  const timer = setInterval(sweep, 600e3);
   timer.unref();
   return { server, ctx, close: () => { clearInterval(timer); server.close(); ctx.db.close(); } };
 }

@@ -42,6 +42,10 @@ export const config = {
   // 서비스 규칙(12번 계획)
   freeWeddings: Number(env.FREE_WEDDINGS || 1),     // 체험: 첫 결혼식 다운로드까지 무료
   pricePerWeddingKrw: Number(env.PRICE_KRW || 14900),
+  subscriptionKrw: Number(env.SUB_KRW || 39000),     // 월 무제한(30일) — 2026-12-08 결정
+  trialMaxPhotos: Number(env.TRIAL_MAX_PHOTOS || 10),  // 가입 전 체험: 사진 장수
+  trialMinutes: Number(env.TRIAL_MINUTES || 60),       // 가입 전 체험: 이 시간이 지나면 사진 삭제
+  trialMaxActive: Number(env.TRIAL_MAX_ACTIVE || 20),  // 동시에 살아 있는 체험 수(워커 보호)
   maxPhotos: Number(env.MAX_PHOTOS || 2500),
   maxUploadBytes: Number(env.MAX_UPLOAD_BYTES || 15 * 1024 * 1024),  // 2400px JPG 한 장 상한
   retentionDays: Number(env.RETENTION_DAYS || 14),

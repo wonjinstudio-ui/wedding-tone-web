@@ -21,7 +21,8 @@ async function req<T>(method: string, path: string, body?: unknown, init: Reques
   return data as T;
 }
 
-export type User = { id: string; email: string | null; name: string | null; free_weddings_left: number; created_at?: string; has_password?: boolean };
+export type User = { id: string; email: string | null; name: string | null; free_weddings_left: number; created_at?: string; has_password?: boolean;
+  sub_until?: string | null };   // 월 무제한 끝나는 시각(기간 중일 때만)
 export type JobView = {
   id: string; kind: "prepare" | "learn" | "export" | "delete"; state: "queued" | "running" | "done" | "failed" | "canceled";
   progress: number; message: string | null; result: Record<string, unknown> | null; error: string | null;
@@ -52,6 +53,19 @@ export type SkinTone = { key: "milky" | "lively" | "warm"; s: number };
 /** 지난 결혼식 기준 컷의 스타일 값(서버가 기준 컷 저장 때 기록, 2026-11-25 C2) */
 export type RefStyle = { wedding: string; title: string; values: Record<"contrast" | "saturation" | "sharpen" | "vignette", number> };
 export type AccountPrefs = { look: string | null; lookAdj: Record<string, LookAdj>; skin?: SkinTone | null; refStyle?: RefStyle };
+/** 신랑·신부 링크(2026-12-08) */
+export type Share = { url: string; pin: string; created_at: string };
+export type Pick = { name: string; picked: boolean; note: string; updated_at?: string };
+export type ShareInfo = { share: Share | null; ready: boolean; photos: number; delete_at: string; picks: Pick[] };
+export type Gallery = { title: string; photographer: string | null; delete_at: string; photos: Pick[] };
+/** 가입 전 체험(2026-12-08) */
+export type TrialPhoto = { id: number; name: string; zone: number; is_ref: boolean };
+export type TrialStatus = { trial: { delete_at: string; max_photos: number }; uploaded: number; stage: "uploading" | "analyzing" | "ready" | "failed";
+  job?: JobView; zones?: number; photos?: TrialPhoto[] };
+/** 내 작업 기록(2026-12-08): 실제 일어난 일만 */
+export type HistoryRow = { id: string; title: string; created_at: string; deleted: boolean; paid_via: string | null; photos: number | null;
+  zones: number | null; fixes: number | null; exported_photos: number | null; exports: number; couple_picks: number };
+export type History = { weddings: HistoryRow[]; ref_style: RefStyle | null; totals: { weddings: number; exported: number; photos_exported: number } };
 export type LookSpec = string | { base: string | null; strength: number; adjust: Record<string, number>; skin?: SkinTone } | null;
 
 export const api = {
@@ -66,7 +80,7 @@ export const api = {
 
   weddings: () => req<{ weddings: Wedding[] }>("GET", "/api/weddings"),
   createWedding: (title: string) => req<{ wedding: Wedding }>("POST", "/api/weddings", { title }),
-  wedding: (id: string) => req<{ wedding: Wedding; jobs: JobView[]; can_download: boolean; price_krw: number }>("GET", `/api/weddings/${id}`),
+  wedding: (id: string) => req<{ wedding: Wedding; jobs: JobView[]; can_download: boolean; price_krw: number; sub_krw: number; sub_until: string | null }>("GET", `/api/weddings/${id}`),
   deleteWedding: (id: string) => req("DELETE", `/api/weddings/${id}`),
   uploadPlan: (id: string, files: { name: string; size: number }[]) =>
     req<{ targets: { name: string; method: string; url: string }[]; skip?: string[] }>("POST", `/api/weddings/${id}/uploads`, { files }),
@@ -75,7 +89,27 @@ export const api = {
   exportZip: (id: string, look: LookSpec, lookName?: string) => req<{ job: string }>("POST", `/api/weddings/${id}/export`, { look, look_name: lookName }),
   job: (id: string, job: string) => req<{ job: JobView }>("GET", `/api/weddings/${id}/jobs/${job}`),
   cancelJob: (id: string, job: string) => req("POST", `/api/weddings/${id}/jobs/${job}/cancel`),
-  devPay: (id: string) => req("POST", `/api/weddings/${id}/pay/dev`),
+  /** 개발용 결제. plan: 'wedding'(이 결혼식 1건) | 'month'(월 무제한 30일) */
+  devPay: (id: string, plan: "wedding" | "month" = "wedding") => req("POST", `/api/weddings/${id}/pay/dev`, { plan }),
+  history: () => req<History>("GET", "/api/me/history"),
+
+  // 신랑·신부 링크: 작가 쪽
+  share: (id: string) => req<ShareInfo>("GET", `/api/weddings/${id}/share`),
+  createShare: (id: string) => req<{ share: Share }>("POST", `/api/weddings/${id}/share`),
+  deleteShare: (id: string) => req("DELETE", `/api/weddings/${id}/share`),
+  // 신랑·신부 링크: 신랑·신부 쪽(로그인 없음, PIN 쿠키)
+  galleryUnlock: (token: string, pin: string) => req("POST", `/api/g/${token}/unlock`, { pin }),
+  gallery: (token: string) => req<Gallery>("GET", `/api/g/${token}`),
+  galleryPick: (token: string, name: string, v: { picked?: boolean; note?: string }) =>
+    req<Pick>("PUT", `/api/g/${token}/picks/${encodeURIComponent(name)}`, v),
+
+  // 가입 전 체험
+  trialStart: () => req<{ trial: { delete_at: string; max_photos: number } }>("POST", "/api/trial"),
+  trial: () => req<TrialStatus>("GET", "/api/trial"),
+  trialUploadPlan: (files: { name: string; size: number }[]) =>
+    req<{ targets: { name: string; method: string; url: string }[]; skip?: string[] }>("POST", "/api/trial/uploads", { files }),
+  trialAnalyze: () => req<{ job: string }>("POST", "/api/trial/analyze"),
+  trialDelete: () => req("DELETE", "/api/trial"),
 
   zones: (id: string) => req<Zone[]>("GET", `/api/weddings/${id}/zones`),
   candidates: (id: string, z: number, n = 12) => req<{ zone: number; current_ref: number; candidates: number[] }>("GET", `/api/weddings/${id}/zones/${z}/candidates?n=${n}`),
@@ -106,6 +140,10 @@ export function renderUrl(id: string, pid: number, o: { mode?: string; edge?: nu
   return `/api/weddings/${id}/photos/${pid}/render?${p}`;
 }
 
+export const trialRenderUrl = (pid: number, mode: "before" | "after", edge = 1200) => `/api/trial/photos/${pid}/render?mode=${mode}&edge=${edge}`;
+export const galleryPhotoUrl = (token: string, name: string, size: "thumb" | "full" = "thumb", download = false) =>
+  `/api/g/${token}/photo/${encodeURIComponent(name)}?size=${size}${download ? "&download=1" : ""}`;
+
 /** 슬라이더 값으로 미리보기(POST) → 그림 Blob */
 export async function renderWith(id: string, pid: number, body: { settings?: Partial<Settings>; look?: LookSpec; mode?: string; edge?: number; delta?: [number, number, number] }, signal?: AbortSignal) {
   const r = await fetch(`/api/weddings/${id}/photos/${pid}/render`, {
@@ -129,6 +167,10 @@ export const COPY = {
   output: "긴 변 2400px JPG · 원본 파일 이름과 촬영 날짜 그대로.",
   leave: "창을 닫아도 계속돼요. 다시 들어오면 이어서 볼 수 있어요.",   // 알림은 허용한 작가에게만 가므로 약속하지 않음(2026-11-23)
   edge: "과거 보정본 수천 장 없이, 이 결혼식 안에서 바로 배워요.",
+  // 2026-12-08 (28번 배울 점)
+  noPay: "결과가 마음에 안 들면 결제하지 않아도 돼요.",
+  try: "가입 없이 사진 10장까지 · 결과는 화면에서만 보여요 · 1시간 뒤 자동으로 지워져요.",
+  share: "신랑·신부는 링크와 PIN 4자리로 로그인 없이 사진을 보고 받을 수 있어요. 고른 사진과 메모는 이 화면에 모여요.",
 } as const;
 
 export const fmt = {

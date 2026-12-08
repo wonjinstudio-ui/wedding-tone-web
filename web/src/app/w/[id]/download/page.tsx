@@ -5,11 +5,12 @@ import { useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ReactCompareSlider, ReactCompareSliderImage } from "react-compare-slider";
-import { Loader2 } from "lucide-react";
+import { Check, Copy, Heart, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Bar, Logo } from "@/components/app/bits";
 import { api, ApiError, COPY, fmt, renderUrl, type LookSpec } from "@/lib/api";
+import { cn } from "@/lib/utils";
 import { lookSpec, SKIN_TONES, useAccountPrefs, useMe, useWedding } from "@/lib/hooks";
 import { usePreview } from "@/lib/preview";
 
@@ -24,6 +25,7 @@ export default function DownloadPage() {
   const spec = lookSpec(look, lookAdj, skin);
   const [busy, setBusy] = useState(false);
   const [needPay, setNeedPay] = useState(false);
+  const [plan, setPlan] = useState<"wedding" | "month">("wedding");
 
   const w = wq.data?.wedding;
   // 7차: 마지막 내보내기(진행 중·멈춤·실패일 수 있음)와 마지막으로 '끝난' 내보내기를 따로 봄 → 다시 만들다 멈춰도 이미 만든 ZIP은 그대로
@@ -36,7 +38,8 @@ export default function DownloadPage() {
   const filterName = look ? (lq.data?.find((l) => l.key === look)?.name ?? look) + (lookAdj?.[look] ? " (조정함)" : "") : skinName ? "" : "필터 없음";
   const lookName = [filterName, skinName].filter(Boolean).join(" + ");
   const freeLeft = me.data?.user.free_weddings_left ?? 0;
-  const willUseFree = !w?.paid && freeLeft > 0;
+  const subActive = !!wq.data?.sub_until;
+  const willUseFree = !w?.paid && !subActive && freeLeft > 0;
   const refs = zq.data?.slice(0, 2).map((z) => z.ref) ?? [];
   const ready = !!w && !!me.data;   // 계정·결혼식 정보가 오기 전에는 결제 패널을 그리지 않음(체험 작가에게 결제 버튼이 잠깐 보이던 문제)
 
@@ -66,7 +69,7 @@ export default function DownloadPage() {
 
   async function pay() {
     setBusy(true);
-    try { await api.devPay(id); setNeedPay(false); await qc.invalidateQueries({ queryKey: ["wedding", id] }); await start(); }
+    try { await api.devPay(id, plan); setNeedPay(false); await qc.invalidateQueries({ queryKey: ["me"] }); await qc.invalidateQueries({ queryKey: ["wedding", id] }); await start(); }
     catch (x) { toast.error(x instanceof ApiError && x.status === 404 ? "결제 연결을 준비하고 있어요" : "결제하지 못했어요"); }
     setBusy(false);
   }
@@ -95,6 +98,7 @@ export default function DownloadPage() {
               ))}
             </div>
           )}
+          {done && <ShareSection id={id} title={w?.title ?? ""} />}
         </section>
 
         <aside className="h-fit rounded-3xl bg-panel p-7 shadow-soft lg:sticky lg:top-8">
@@ -149,14 +153,17 @@ export default function DownloadPage() {
               </p>
             ) : !ready ? (
               <div className="h-12 rounded-xl bg-raised" aria-hidden />
-            ) : needPay || (!w?.paid && freeLeft === 0) ? (
+            ) : needPay || (!w?.paid && freeLeft === 0 && !subActive) ? (
               <>
-                <div className="flex items-baseline justify-between">
-                  <span className="text-sm text-text-2">결혼식 1건</span>
-                  <span className="font-display text-[30px] tnum">{fmt.krw(wq.data?.price_krw ?? 14900)}</span>
+                {/* 가격 두 가지(2026-12-08, 28번 배울 점 3): 비수기는 1건씩, 성수기는 월 무제한 */}
+                <div role="radiogroup" aria-label="결제 방식" className="space-y-2">
+                  <PlanOption on={plan === "wedding"} onClick={() => setPlan("wedding")} name="이 결혼식 1건" price={wq.data?.price_krw ?? 14900}
+                    desc="이 결혼식만 받아요." />
+                  <PlanOption on={plan === "month"} onClick={() => setPlan("month")} name="월 무제한" price={wq.data?.sub_krw ?? 39000}
+                    desc="오늘부터 30일 동안 결혼식 수와 상관없이 받아요. 자동으로 다시 결제되지 않아요." />
                 </div>
                 {/* TODO(출시 전 결정): 부가세 포함 여부 표기, 환불 정책 링크 — DESIGN.md 2절 6 */}
-                <p className="mt-2 text-sm text-text-2">{COPY.payWhen} 결제하면 바로 만들기 시작해요.</p>
+                <p className="mt-4 text-sm text-text-2">{COPY.payWhen} {COPY.noPay}</p>
                 <Button className="mt-6 h-12 w-full rounded-xl text-[16px]" onClick={pay} disabled={busy}>
                   {busy ? <Loader2 className="animate-spin" /> : null}결제하고 받기
                 </Button>
@@ -165,7 +172,8 @@ export default function DownloadPage() {
               <>
                 {stopped && <p className="mb-4 rounded-xl bg-raised px-4 py-3 text-sm text-text-2">만들기를 멈췄어요. 언제든 다시 시작할 수 있어요.</p>}
                 {exportJob?.state === "failed" && <p className="mb-4 rounded-xl bg-raised px-4 py-3 text-sm text-danger-fg">{exportJob.error?.split("\n")[0] || "사진을 만들지 못했어요. 다시 시도해 주세요."}</p>}
-                {willUseFree && <p className="mb-4 rounded-xl bg-accent-soft px-4 py-3 text-sm text-accent-deep">{COPY.trial}</p>}
+                {wq.data?.sub_until && !w?.paid ? <p className="mb-4 rounded-xl bg-accent-soft px-4 py-3 text-sm text-accent-deep">월 무제한 이용 중이에요 · {fmt.date(wq.data.sub_until)}까지</p>
+                  : willUseFree && <p className="mb-4 rounded-xl bg-accent-soft px-4 py-3 text-sm text-accent-deep">{COPY.trial} {COPY.noPay}</p>}
                 <Button className="h-12 w-full rounded-xl text-[16px]" onClick={start} disabled={busy}>
                   {busy ? <Loader2 className="animate-spin" /> : null}사진 만들기 시작
                 </Button>
@@ -186,6 +194,99 @@ function withRo(name: string) {
   if (!ch) return `${name}로`;
   const jong = (ch.charCodeAt(0) - 0xac00) % 28;
   return `${name}${jong === 0 || jong === 8 ? "로" : "으로"}`;
+}
+
+function PlanOption({ on, onClick, name, price, desc }: { on: boolean; onClick: () => void; name: string; price: number; desc: string }) {
+  return (
+    <button type="button" role="radio" aria-checked={on} onClick={onClick}
+      className={cn("w-full rounded-2xl border px-4 py-3 text-left transition-colors", on ? "border-text bg-raised" : "border-line hover:bg-hover")}>
+      <span className="flex items-baseline justify-between gap-3">
+        <span className="text-sm font-medium">{name}</span>
+        <span className="font-display text-[24px] tnum">{fmt.krw(price)}</span>
+      </span>
+      <span className="mt-1 block text-xs leading-relaxed text-text-2">{desc}</span>
+    </button>
+  );
+}
+
+/** 신랑·신부 링크(2026-12-08, 28번 배울 점 4): 링크·PIN 만들기, 고른 사진·메모(정밀 보정 요청) 목록 */
+function ShareSection({ id, title }: { id: string; title: string }) {
+  const qc = useQueryClient();
+  const sq = useQuery({ queryKey: ["share", id], queryFn: () => api.share(id), refetchInterval: 30_000 });
+  const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState<string | null>(null);
+  const d = sq.data;
+  if (!d) return null;
+  const s = d.share;
+  const picked = d.picks.filter((p) => p.picked);
+  const notes = d.picks.filter((p) => p.note);
+
+  async function run(fn: () => Promise<unknown>) {
+    setBusy(true);
+    try { await fn(); await qc.invalidateQueries({ queryKey: ["share", id] }); }
+    catch (x) { toast.error(x instanceof ApiError ? x.message : "잠시 뒤에 다시 시도해 주세요"); }
+    setBusy(false);
+  }
+  async function copy(key: string, text: string) {
+    try { await navigator.clipboard.writeText(text); setCopied(key); setTimeout(() => setCopied(null), 1500); }
+    catch { toast.error("복사하지 못했어요. 직접 선택해 복사해 주세요"); }
+  }
+  const message = s ? `${title} 사진이에요.\n${s.url}\nPIN ${s.pin}\n${fmt.date(d.delete_at)}까지 볼 수 있어요. 마음에 드는 사진에 하트와 메모를 남겨 주세요.` : "";
+
+  return (
+    <section className="mt-14 border-t border-line pt-10">
+      <h2 className="font-display text-[24px] tracking-[-0.01em]">신랑·신부에게 보내기</h2>
+      <p className="mt-2 max-w-[60ch] text-sm leading-relaxed text-text-2">{COPY.share} {COPY.retention}</p>
+      {!d.ready ? (
+        <p className="mt-6 rounded-xl bg-raised px-4 py-3 text-sm text-text-2">링크용 사진은 새로 내보낼 때 함께 만들어요. 필터를 바꿔 다시 만들면 링크도 그 사진으로 바뀌어요.</p>
+      ) : !s ? (
+        <Button className="mt-6 h-11 rounded-xl px-6 text-[15px]" onClick={() => run(() => api.createShare(id))} disabled={busy}>
+          {busy ? <Loader2 className="animate-spin" /> : null}링크 만들기 · 사진 {fmt.n(d.photos)}장
+        </Button>
+      ) : (
+        <div className="mt-6 rounded-2xl bg-panel p-5 shadow-soft">
+          <div className="flex flex-wrap items-center gap-3">
+            <code className="min-w-0 flex-1 truncate rounded-lg bg-raised px-3 py-2 text-sm">{s.url}</code>
+            <span className="rounded-lg bg-raised px-3 py-2 text-sm">PIN <b className="tnum tracking-[0.2em]">{s.pin}</b></span>
+          </div>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Button className="h-10 rounded-xl" onClick={() => copy("msg", message)}>
+              {copied === "msg" ? <Check /> : <Copy />}보낼 문장 복사
+            </Button>
+            <Button variant="secondary" className="h-10 rounded-xl" onClick={() => copy("url", s.url)}>{copied === "url" ? <Check /> : <Copy />}링크만 복사</Button>
+            <Button variant="ghost" className="h-10 rounded-xl" disabled={busy}
+              onClick={() => { if (confirm("새 링크와 PIN으로 바꿀까요? 지금 링크와 PIN은 더 열리지 않아요. 고른 사진과 메모는 그대로예요.")) run(() => api.createShare(id)); }}>새 링크로 바꾸기</Button>
+            <Button variant="ghost" className="h-10 rounded-xl" disabled={busy}
+              onClick={() => { if (confirm("링크를 끌까요? 신랑·신부가 더 열 수 없어요. 고른 사진과 메모는 그대로예요.")) run(() => api.deleteShare(id)); }}>링크 끄기</Button>
+          </div>
+        </div>
+      )}
+      {(s || d.picks.length > 0) && (
+        <div className="mt-8">
+          <div className="flex flex-wrap items-baseline justify-between gap-3">
+            <h3 className="text-[15px] font-medium">정밀 보정 요청 <span className="text-text-3 tnum">· 하트 {fmt.n(picked.length)}장 · 메모 {fmt.n(notes.length)}개</span></h3>
+            {picked.length > 0 && (
+              <button className="text-sm text-text-2 underline underline-offset-4 hover:text-text" onClick={() => copy("names", picked.map((p) => p.name).join("\n"))}>
+                {copied === "names" ? "복사했어요" : "하트 사진 이름 복사"}</button>
+            )}
+          </div>
+          {d.picks.length === 0 ? (
+            <p className="mt-3 text-sm text-text-3">아직 고른 사진이 없어요. 신랑·신부가 하트를 누르거나 메모를 남기면 여기에 모여요.</p>
+          ) : (
+            <ul className="mt-3 divide-y divide-line rounded-2xl border border-line">
+              {d.picks.map((p) => (
+                <li key={p.name} className="flex items-start gap-3 px-4 py-3 text-sm">
+                  <Heart className={cn("mt-0.5 size-4 shrink-0", p.picked ? "fill-current text-text" : "text-text-3")} aria-label={p.picked ? "하트" : "하트 없음"} />
+                  <span className="w-40 shrink-0 truncate font-medium tnum">{p.name}</span>
+                  <span className="min-w-0 flex-1 whitespace-pre-wrap break-words text-text-2">{p.note || "—"}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </section>
+  );
 }
 
 function Row({ k, v }: { k: string; v: string }) {

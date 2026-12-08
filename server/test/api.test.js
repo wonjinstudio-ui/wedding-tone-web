@@ -20,6 +20,10 @@ before(async () => {
     let b = ''; req.on('data', (c) => (b += c)); req.on('end', () => {
       engineCalls.push({ method: req.method, url: req.url, key: req.headers['x-engine-key'], body: b });
       if (req.url.includes('/render')) { res.writeHead(200, { 'Content-Type': 'image/jpeg' }); return res.end(Buffer.from([0xff, 0xd8, 0xff, 1])); }
+      if (/\/photos(\?|$)/.test(req.url)) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ total: 2, items: [{ id: 1, name: 'a.jpg', zone: 0, is_ref: true }, { id: 2, name: 'b.jpg', zone: 0, is_ref: false }] }));
+      }
       res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ ok: true, path: req.url }));
     });
   });
@@ -37,7 +41,8 @@ before(async () => {
   app = createApp({
     port: 0, host: '127.0.0.1', prod: false, quiet: true, webOrigin: 'http://web.test', publicUrl: 'http://api.test',
     appDb: path.join(tmp, 'app.sqlite'), jobsDb: path.join(tmp, 'jobs.sqlite'), storageDir: path.join(tmp, 'storage'), r2: null,
-    engineUrl, engineKey: 'k123', sessionDays: 30, freeWeddings: 1, pricePerWeddingKrw: 14900, maxPhotos: 5,
+    engineUrl, engineKey: 'k123', sessionDays: 30, freeWeddings: 1, pricePerWeddingKrw: 14900, subscriptionKrw: 39000, maxPhotos: 5,
+    trialMaxPhotos: 2, trialMinutes: 60, trialMaxActive: 3,
     maxUploadBytes: 1024 * 1024, retentionDays: 14, devPayments: true,
     google: { clientId: 'cid', clientSecret: 'cs', authUrl: `${oauthUrl}/auth`, tokenUrl: `${oauthUrl}/token`, userUrl: `${oauthUrl}/user` },
     kakao: null,
@@ -196,6 +201,148 @@ test('두 번째 결혼식은 결제 필요(402) → 개발용 결제 → 내보
   assert.equal(r.status, 202);
   assert.equal((await call('POST', `/api/weddings/${w2}/jobs/${r.body.job}/cancel`, { token: A })).status, 200);
   assert.equal((await call('GET', `/api/weddings/${w2}/jobs/${r.body.job}`, { token: A })).body.job.state, 'canceled');
+});
+
+test('월 무제한: 결제하면 30일 동안 결혼식마다 402 없이 내보내기, 남은 체험은 그대로', async () => {
+  let r = await call('POST', '/api/auth/signup', { json: { email: 'sub@example.com', password: 'password321', agree: true } });
+  const S = r.body.token;
+  const mk = async (title) => {
+    const w = (await call('POST', '/api/weddings', { token: S, json: { title } })).body.wedding.id;
+    await call('PUT', `/api/weddings/${w}/files/a.jpg`, { token: S, raw: jpg });
+    finishJob((await call('POST', `/api/weddings/${w}/analyze`, { token: S })).body.job, {});
+    await call('POST', `/api/weddings/${w}/learn`, { token: S });
+    return w;
+  };
+  const w1 = await mk('구독 1');
+  r = await call('GET', `/api/weddings/${w1}`, { token: S });
+  assert.equal(r.body.sub_krw, 39000); assert.equal(r.body.sub_until, null);
+  assert.equal((await call('POST', `/api/weddings/${w1}/pay/dev`, { token: S, json: { plan: 'month' } })).body.plan, 'month');
+  const me = (await call('GET', '/api/me', { token: S })).body.user;
+  assert.ok(me.sub_until > new Date(Date.now() + 29 * 86400e3).toISOString());
+  assert.equal(app.ctx.db.app.get('SELECT amount FROM payments WHERE user_id=? ORDER BY created_at DESC', me.id).amount, 39000);
+  assert.equal(app.ctx.db.app.get('SELECT paid_via FROM weddings WHERE id=?', w1).paid_via, 'subscription');
+  const w2 = await mk('구독 2');
+  r = await call('POST', `/api/weddings/${w2}/export`, { token: S, json: {} });
+  assert.equal(r.status, 202);
+  assert.equal(app.ctx.db.app.get('SELECT paid_via FROM weddings WHERE id=?', w2).paid_via, 'subscription');
+  assert.equal((await call('GET', '/api/me', { token: S })).body.user.free_weddings_left, 1);           // 무료 1건은 남음
+  // 기간이 지나면 다시 결제 필요
+  app.ctx.db.app.run("UPDATE users SET sub_until='2000-01-01T00:00:00+00:00' WHERE id=?", me.id);
+  app.ctx.db.app.run('UPDATE users SET free_weddings_left=0 WHERE id=?', me.id);
+  const w3 = await mk('구독 3');
+  r = await call('POST', `/api/weddings/${w3}/export`, { token: S, json: {} });
+  assert.equal(r.status, 402); assert.equal(r.body.sub_krw, 39000);
+  assert.equal((await call('GET', '/api/me', { token: S })).body.user.sub_until, null);
+});
+
+test('신랑·신부 링크: PIN → 사진 보기·받기·하트·메모 → 작가 화면에 목록', async () => {
+  let r = await call('POST', '/api/weddings', { token: A, json: { title: '링크 결혼식' } });
+  const w = r.body.wedding.id;
+  await call('PUT', `/api/weddings/${w}/files/a.jpg`, { token: A, raw: jpg });
+  finishJob((await call('POST', `/api/weddings/${w}/analyze`, { token: A })).body.job, {});
+  await call('POST', `/api/weddings/${w}/learn`, { token: A });
+  await call('POST', `/api/weddings/${w}/pay/dev`, { token: A });
+  assert.equal((await call('POST', `/api/weddings/${w}/share`, { token: A })).status, 409);           // 내보내기 전
+  const ex = (await call('POST', `/api/weddings/${w}/export`, { token: A, json: {} })).body.job;
+  const prefix = `results/${w}/${ex}/`;
+  for (const d of ['full', 'thumbs']) {
+    fs.mkdirSync(path.join(tmp, 'storage', prefix, d), { recursive: true });
+    for (const n of ['IMG_1.jpg', 'IMG_2.jpg']) fs.writeFileSync(path.join(tmp, 'storage', prefix, d, n), `${d}-${n}`);
+  }
+  fs.writeFileSync(path.join(tmp, 'storage', `results/${w}/${ex}.zip`), 'PK-g');
+  finishJob(ex, { key: `results/${w}/${ex}.zip`, photos: 2, gallery: { prefix, names: ['IMG_1.jpg', 'IMG_2.jpg'] } });
+  // 화면 폴링에는 이름 목록 대신 장수만
+  assert.deepEqual((await call('GET', `/api/weddings/${w}/jobs/${ex}`, { token: A })).body.job.result.gallery, { prefix, count: 2 });
+  assert.equal((await call('POST', `/api/weddings/${w}/share`, { token: B })).status, 404);           // 남의 결혼식
+  r = await call('POST', `/api/weddings/${w}/share`, { token: A });
+  assert.equal(r.status, 201);
+  const { url, pin } = r.body.share;
+  assert.match(pin, /^\d{4}$/);
+  const token = url.split('/g/')[1];
+  assert.match(url, /^http:\/\/web\.test\/g\/g[a-z2-7]{20}$/);
+  assert.equal((await call('GET', `/api/g/${token}`)).status, 401);                                    // PIN 전
+  const wrong = pin === '0000' ? '1111' : '0000';
+  assert.equal((await call('POST', `/api/g/${token}/unlock`, { json: { pin: wrong } })).status, 401);
+  r = await call('POST', `/api/g/${token}/unlock`, { json: { pin } });
+  assert.equal(r.status, 200);
+  const ck = r.headers.get('set-cookie');
+  assert.match(ck, new RegExp(`Path=/api/g/${token}`));
+  const C = { Cookie: ck.split(';')[0] };
+  r = await call('GET', `/api/g/${token}`, { headers: C });
+  assert.equal(r.status, 200); assert.equal(r.body.title, '링크 결혼식'); assert.equal(r.body.photos.length, 2);
+  assert.equal(r.body.photographer, null);
+  assert.equal((await call('GET', `/api/g/${token}/photo/IMG_1.jpg`, { headers: C })).body.toString(), 'thumbs-IMG_1.jpg');
+  r = await call('GET', `/api/g/${token}/photo/IMG_1.jpg?size=full&download=1`, { headers: C });
+  assert.equal(r.body.toString(), 'full-IMG_1.jpg'); assert.match(r.headers.get('content-disposition'), /attachment/);
+  assert.equal((await call('GET', `/api/g/${token}/photo/..%2F..%2Fx.jpg`, { headers: C })).status, 404);
+  assert.equal((await call('GET', `/api/g/${token}/zip`, { headers: C })).body.toString(), 'PK-g');
+  assert.equal((await call('PUT', `/api/g/${token}/picks/IMG_2.jpg`, { headers: C, json: { picked: true } })).body.picked, true);
+  r = await call('PUT', `/api/g/${token}/picks/IMG_2.jpg`, { headers: C, json: { note: '  얼굴 조금 밝게  ' } });
+  assert.deepEqual(r.body, { name: 'IMG_2.jpg', picked: true, note: '얼굴 조금 밝게' });               // 메모만 바꿔도 하트는 그대로
+  assert.equal((await call('PUT', `/api/g/${token}/picks/NOPE.jpg`, { headers: C, json: { picked: true } })).status, 404);
+  r = await call('GET', `/api/weddings/${w}/share`, { token: A });
+  assert.equal(r.body.share.pin, pin); assert.equal(r.body.ready, true);
+  assert.deepEqual(r.body.picks.map((p) => [p.name, p.picked, p.note]), [['IMG_2.jpg', true, '얼굴 조금 밝게']]);
+  // 링크를 다시 만들면 예전 주소·쿠키는 막히고, 고른 것은 남음
+  const again = (await call('POST', `/api/weddings/${w}/share`, { token: A })).body.share;
+  assert.notEqual(again.url, url);
+  assert.equal((await call('GET', `/api/g/${token}`, { headers: C })).status, 404);
+  assert.equal((await call('GET', `/api/weddings/${w}/share`, { token: A })).body.picks.length, 1);
+  // 작업 기록(배울 점 5): 실제 일어난 일만
+  r = await call('GET', '/api/me/history', { token: A });
+  const h = r.body.weddings.find((x) => x.id === w);
+  assert.equal(h.exports, 1); assert.equal(h.exported_photos, 2); assert.equal(h.couple_picks, 1);
+  assert.equal(r.body.ref_style.wedding, wid);
+  // 링크 끄기 → 결혼식 삭제 → 고른 것도 지워짐
+  assert.equal((await call('DELETE', `/api/weddings/${w}/share`, { token: A })).status, 200);
+  assert.equal((await call('GET', `/api/weddings/${w}/share`, { token: A })).body.share, null);
+  await call('DELETE', `/api/weddings/${w}`, { token: A });
+  assert.equal(app.ctx.db.app.get('SELECT COUNT(*) AS n FROM share_picks WHERE wedding_id=?', w).n, 0);
+});
+
+test('가입 전 체험: 쿠키 하나로 올리기(최대 장수) → 분석 → 구역 기준 자동 → 전후 그림 → 1시간 뒤 삭제', async () => {
+  assert.equal((await call('GET', '/api/trial')).status, 404);
+  let r = await call('POST', '/api/trial');
+  assert.equal(r.status, 201); assert.equal(r.body.trial.max_photos, 2);
+  const ck = r.headers.get('set-cookie');
+  assert.match(ck, /Path=\/api\/trial/); assert.match(ck, /Max-Age=3600/);
+  const C = { Cookie: ck.split(';')[0] };
+  const tid = app.ctx.db.app.get('SELECT id FROM trials ORDER BY created_at DESC').id;
+  r = await call('POST', '/api/trial/uploads', { headers: C, json: { files: [{ name: 'a.jpg', size: 10 }, { name: 'b.jpg', size: 10 }, { name: 'c.jpg', size: 10 }] } });
+  assert.equal(r.status, 400);                                                                          // 장수 초과
+  r = await call('POST', '/api/trial/uploads', { headers: C, json: { files: [{ name: 'a.jpg', size: 10 }, { name: 'b.jpg', size: 10 }] } });
+  assert.equal(r.body.targets[0].url, 'http://api.test/api/trial/files/a.jpg');
+  for (const n of ['a.jpg', 'b.jpg']) assert.equal((await call('PUT', `/api/trial/files/${n}`, { headers: C, raw: jpg })).status, 200);
+  assert.equal((await call('PUT', '/api/trial/files/c.jpg', { headers: C, raw: jpg })).status, 400);
+  assert.equal((await call('PUT', '/api/trial/files/a.jpg', { raw: jpg })).status, 404);                 // 쿠키 없음
+  r = await call('GET', '/api/trial', { headers: C });
+  assert.equal(r.body.stage, 'uploading'); assert.equal(r.body.uploaded, 2);
+  const job = (await call('POST', '/api/trial/analyze', { headers: C })).body.job;
+  assert.equal((await call('GET', '/api/trial', { headers: C })).body.stage, 'analyzing');
+  assert.equal((await call('GET', '/api/trial/photos/1/render', { headers: C })).status, 409);
+  finishJob(job, { photos: 2, zones: [{ zone: 0, ref: 1 }, { zone: 1, ref: 2 }] });
+  engineCalls = [];
+  r = await call('GET', '/api/trial', { headers: C });
+  assert.equal(r.body.stage, 'ready'); assert.equal(r.body.photos.length, 2); assert.equal(r.body.zones, 2);
+  const refs = engineCalls.filter((c) => c.method === 'PUT' && c.url.startsWith(`/v1/weddings/${tid}/zones/`));
+  assert.deepEqual(refs.map((c) => [c.url, JSON.parse(c.body)]), [[`/v1/weddings/${tid}/zones/0/reference`, { settings: {} }], [`/v1/weddings/${tid}/zones/1/reference`, { settings: {} }]]);
+  await call('GET', '/api/trial', { headers: C });
+  assert.equal(engineCalls.filter((c) => c.method === 'PUT').length, 2);                               // 기준 컷은 한 번만
+  r = await call('GET', '/api/trial/photos/2/render?mode=after&edge=99999', { headers: C });
+  assert.equal(r.headers.get('content-type'), 'image/jpeg');
+  assert.match(engineCalls.at(-1).url, /render\?mode=zone&edge=1600$/);
+  await call('GET', '/api/trial/photos/2/render?mode=before', { headers: C });
+  assert.match(engineCalls.at(-1).url, /mode=before/);
+  // 시간이 지나면 지우기 작업
+  app.ctx.db.app.run("UPDATE trials SET delete_at='2000-01-01T00:00:00+00:00' WHERE id=?", tid);
+  const { sweepTrials } = await import('../src/trial.js');
+  assert.equal(sweepTrials(app.ctx), 1);
+  assert.ok(app.ctx.db.jobs.get("SELECT 1 FROM jobs WHERE wedding_id=? AND kind='delete'", tid));
+  assert.equal((await call('GET', '/api/trial', { headers: C })).status, 404);
+  // 동시에 살아 있는 체험 수 제한(3)
+  for (let i = 0; i < 3; i++) assert.equal((await call('POST', '/api/trial')).status, 201);
+  assert.equal((await call('POST', '/api/trial')).status, 503);                                        // 4번째 동시 체험
+  assert.equal((await call('POST', '/api/trial')).status, 429);                                        // 한 접속 1시간 5번
 });
 
 test('삭제·14일 자동 삭제', async () => {

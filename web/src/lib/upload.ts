@@ -23,13 +23,17 @@ export function sameNameCount(files: File[]) {
   return ok.length - new Set(ok.map((f) => f.name.toLowerCase())).size;
 }
 
-export async function uploadAll(weddingId: string, files: File[], onChange: (s: UploadState) => void, signal: AbortSignal) {
+type Plan = (files: { name: string; size: number }[]) => Promise<{ targets: { name: string; method: string; url: string }[]; skip?: string[] }>;
+
+/** plan: 올릴 주소를 받는 함수(기본은 결혼식 업로드, 가입 전 체험은 api.trialUploadPlan) */
+export async function uploadAll(weddingId: string, files: File[], onChange: (s: UploadState) => void, signal: AbortSignal,
+  plan: Plan = (fs) => api.uploadPlan(weddingId, fs)) {
   const s: UploadState = { total: files.length, done: 0, skipped: 0, failed: [], bytesDone: 0, bytesTotal: 0, noExif: 0, startedAt: Date.now(), finished: false };
   const bad = files.filter((f) => !NAME.test(f.name));
   for (const f of bad) s.failed.push({ name: f.name, reason: "파일 이름에 쓸 수 없는 글자가 있어요" });
   const named = files.filter((f) => NAME.test(f.name));
   // 올릴 주소: 크기는 줄인 뒤라 아직 모름 → 상한(15MB)보다 작은 값으로 미리 신청
-  const { targets, skip = [] } = await api.uploadPlan(weddingId, named.map((f) => ({ name: f.name, size: Math.min(f.size, 14 * 1024 * 1024) })));
+  const { targets, skip = [] } = await plan(named.map((f) => ({ name: f.name, size: Math.min(f.size, 14 * 1024 * 1024) })));
   const url = new Map(targets.map((t) => [t.name, t]));
   // 이미 올라간 사진은 건너뜀(같은 폴더를 다시 넣었을 때 이어 올리기). 진행 표시에는 '끝난 것'으로 셈
   const skipSet = new Set(skip);

@@ -7,9 +7,10 @@ import { HttpError, send, readJson, readBody, cookie } from './http.js';
 import { requireUser, checkPassword, readPrefs } from './auth.js';
 import { newId, now, isoAfter, submitJob, jobView, activeJob, lastJob } from './db.js';
 
-const NAME = /^[A-Za-z0-9가-힣._ ()\-]{1,120}\.(jpe?g)$/i;
+export const NAME = /^[A-Za-z0-9가-힣._ ()\-]{1,120}\.(jpe?g)$/i;
+const subActive = (u) => !!u.sub_until && u.sub_until > now();
 
-function wedding(ctx, user, id) {
+export function wedding(ctx, user, id) {
   const w = ctx.db.app.get('SELECT * FROM weddings WHERE id=? AND user_id=? AND deleted_at IS NULL', id, user.id);
   if (!w) throw new HttpError(404, '결혼식을 찾을 수 없어요');
   return w;
@@ -61,14 +62,22 @@ async function detail(ctx, req, res, { id }) {
     if (r.ok) out.progress = await r.json();
   }
   const jobs = ctx.db.jobs.all('SELECT * FROM jobs WHERE wedding_id=? ORDER BY created_at DESC LIMIT 20', w.id).map(jobView);
-  send(res, 200, { wedding: out, jobs, can_download: !!w.paid || u.free_weddings_left > 0,
-    price_krw: ctx.cfg.pricePerWeddingKrw });
+  send(res, 200, { wedding: out, jobs, can_download: !!w.paid || u.free_weddings_left > 0 || subActive(u),
+    price_krw: ctx.cfg.pricePerWeddingKrw, sub_krw: ctx.cfg.subscriptionKrw, sub_until: subActive(u) ? u.sub_until : null });
+}
+
+// 결혼식 삭제 표시 + 신랑·신부 링크와 그들이 남긴 고르기·메모도 지움(사진과 함께 사라져야 할 개인 정보)
+function forget(ctx, wid) {
+  ctx.db.app.tx(() => {
+    ctx.db.app.run('UPDATE weddings SET deleted_at=?, share_token=NULL, share_key=NULL, share_pin=NULL WHERE id=?', now(), wid);
+    ctx.db.app.run('DELETE FROM share_picks WHERE wedding_id=?', wid);
+  });
 }
 
 function remove(ctx, req, res, { id }) {
   const u = requireUser(ctx, req);
   const w = wedding(ctx, u, id);
-  ctx.db.app.run('UPDATE weddings SET deleted_at=? WHERE id=?', now(), w.id);
+  forget(ctx, w.id);
   const job = submitJob(ctx.db, w.id, 'delete');
   send(res, 202, { ok: true, job });
 }
@@ -86,7 +95,7 @@ async function deleteAccount(ctx, req, res) {
   }
   const ws = ctx.db.app.all('SELECT id FROM weddings WHERE user_id=? AND deleted_at IS NULL', u.id);
   for (const w of ws) {
-    ctx.db.app.run('UPDATE weddings SET deleted_at=? WHERE id=?', now(), w.id);
+    forget(ctx, w.id);
     submitJob(ctx.db, w.id, 'delete');
   }
   // 작가 필터(엔진 폴더). 엔진이 꺼져 있어도 탈퇴는 진행하고, 남은 필터는 다음 정리 때 지움
@@ -136,9 +145,15 @@ async function uploadFile(ctx, req, res, { id, name }) {
   const w = wedding(ctx, u, id);
   if (!NAME.test(name)) throw new HttpError(400, 'JPG 파일 이름이 아니에요');
   if (lastJob(ctx.db, w.id, 'prepare')) throw new HttpError(409, '이미 분석을 시작했어요');
+  await saveJpg(ctx, req, `uploads/${w.id}/${name}`);
+  send(res, 200, { ok: true, name });
+}
+
+/** 개발용(로컬 저장소): 요청 본문을 JPG 한 장으로 저장. 결혼식 업로드와 가입 전 체험이 같이 씀 */
+export async function saveJpg(ctx, req, key) {
   const len = Number(req.headers['content-length'] || 0);
   if (!(len > 0 && len <= ctx.cfg.maxUploadBytes)) throw new HttpError(413, '파일이 비었거나 너무 커요');
-  const dest = ctx.storage.path(`uploads/${w.id}/${name}`);
+  const dest = ctx.storage.path(key);
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   const tmp = `${dest}.part-${crypto.randomBytes(4).toString('hex')}`;
   // 올리다 끊기면 임시 파일을 남기지 않음
@@ -146,7 +161,6 @@ async function uploadFile(ctx, req, res, { id, name }) {
   const head = fs.readFileSync(tmp).subarray(0, 3);
   if (!(head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff)) { fs.rmSync(tmp); throw new HttpError(400, 'JPG 파일이 아니에요'); }
   fs.renameSync(tmp, dest);
-  send(res, 200, { ok: true, name });
 }
 
 // ---------- 작업 ----------
@@ -203,14 +217,19 @@ async function exportJob(ctx, req, res, { id }) {
   if (st && st.learned === false) throw new HttpError(409, "기준 컷을 고친 뒤에는 다시 옮겨야 해요. 손보정 화면에서 '나머지 사진에 옮기기'를 눌러 주세요", { need: 'learn' });
   const look = b.look ?? null;
   if (look !== null && typeof look !== 'string' && typeof look !== 'object') throw new HttpError(400, 'look은 필터 이름이나 필터 JSON');
-  // 다운로드 권한: 이미 결제/체험 사용 → 통과, 체험이 남았으면 이 결혼식에 사용, 아니면 결제 필요(402)
+  // 다운로드 권한: 이미 결제/체험 사용 → 통과, 월 무제한 기간이면 이 결혼식을 무제한으로, 체험이 남았으면 이 결혼식에 사용,
+  // 아니면 결제 필요(402). 월 무제한을 체험보다 먼저 써서 무료 1건이 남아 있게 함
   if (!w.paid) {
     const used = ctx.db.app.tx(() => {
+      if (subActive(u)) {
+        ctx.db.app.run("UPDATE weddings SET paid=1, paid_via='subscription' WHERE id=?", w.id);
+        return true;
+      }
       const r = ctx.db.app.run('UPDATE users SET free_weddings_left=free_weddings_left-1 WHERE id=? AND free_weddings_left>0', u.id);
       if (r.changes) ctx.db.app.run("UPDATE weddings SET paid=1, paid_via='free' WHERE id=?", w.id);
       return r.changes > 0;
     });
-    if (!used) throw new HttpError(402, '결제가 필요해요', { price_krw: ctx.cfg.pricePerWeddingKrw });
+    if (!used) throw new HttpError(402, '결제가 필요해요', { price_krw: ctx.cfg.pricePerWeddingKrw, sub_krw: ctx.cfg.subscriptionKrw });
   }
   const edge = Math.min(2400, Math.max(800, Number(b.edge) || 2400));
   // 화면에 보이는 필터 이름(ZIP 이름·'이전 ZIP' 표시용, 7차: 필터를 바꿔 두 번 받으면 이름이 같았음)
@@ -238,9 +257,14 @@ function jobCancel(ctx, req, res, { id, jobId }) {
 function download(ctx, req, res, { id, jobId }) {
   const u = requireUser(ctx, req);
   const w = wedding(ctx, u, id);
-  if (!w.paid) throw new HttpError(402, '결제가 필요해요', { price_krw: ctx.cfg.pricePerWeddingKrw });
+  if (!w.paid) throw new HttpError(402, '결제가 필요해요', { price_krw: ctx.cfg.pricePerWeddingKrw, sub_krw: ctx.cfg.subscriptionKrw });
   const j = ctx.db.jobs.get("SELECT * FROM jobs WHERE id=? AND wedding_id=? AND kind='export' AND state='done'", jobId, w.id);
   if (!j) throw new HttpError(404, '다운로드할 결과가 없어요');
+  streamExport(ctx, res, w, j);
+}
+
+/** 내보낸 ZIP 보내기(작가 다운로드·신랑신부 링크가 같이 씀). 운영(R2)은 미리 서명 주소로 넘김 */
+export function streamExport(ctx, res, w, j) {
   const key = JSON.parse(j.result).key;
   // 파일 이름에 못 쓰는 글자만 뺌(예전엔 괄호·쉼표·점까지 빠졌음 — 페르소나 4차)
   const clean = (s) => String(s || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '').replace(/\s+/g, ' ').trim();
@@ -258,14 +282,50 @@ function download(ctx, req, res, { id, jobId }) {
 }
 
 // 개발용 결제(운영에서는 토스페이먼츠 웹훅이 이 자리를 대신함 — 아직 없음)
-function devPay(ctx, req, res, { id }) {
+// plan: 'wedding'(이 결혼식 1건) | 'month'(월 무제한 30일: 이 결혼식 포함, 기간 안의 결혼식 모두)
+async function devPay(ctx, req, res, { id }) {
   if (!ctx.cfg.devPayments) throw new HttpError(404, '없는 주소예요');
   const u = requireUser(ctx, req);
   const w = wedding(ctx, u, id);
-  ctx.db.app.run(`INSERT INTO payments (id, user_id, wedding_id, amount, currency, provider, status, created_at, updated_at)
-                  VALUES (?,?,?,?,'KRW','dev','paid',?,?)`, newId('p'), u.id, w.id, ctx.cfg.pricePerWeddingKrw, now(), now());
-  ctx.db.app.run("UPDATE weddings SET paid=1, paid_via='payment' WHERE id=?", w.id);
-  send(res, 200, { ok: true });
+  const b = await readJson(req).catch(() => ({}));
+  const plan = b.plan === 'month' ? 'month' : 'wedding';
+  const amount = plan === 'month' ? ctx.cfg.subscriptionKrw : ctx.cfg.pricePerWeddingKrw;
+  ctx.db.app.tx(() => {
+    ctx.db.app.run(`INSERT INTO payments (id, user_id, wedding_id, amount, currency, provider, status, provider_ref, created_at, updated_at)
+                    VALUES (?,?,?,?,'KRW','dev','paid',?,?,?)`, newId('p'), u.id, w.id, amount, plan, now(), now());
+    if (plan === 'month') {
+      // 이미 기간 중이면 끝나는 날에 30일을 더함
+      const from = subActive(u) ? Date.parse(u.sub_until) : Date.now();
+      const until = new Date(from + 30 * 86400e3).toISOString().replace(/\.\d+Z$/, '+00:00');
+      ctx.db.app.run('UPDATE users SET sub_until=? WHERE id=?', until, u.id);
+    }
+    if (!w.paid) ctx.db.app.run('UPDATE weddings SET paid=1, paid_via=? WHERE id=?', plan === 'month' ? 'subscription' : 'payment', w.id);
+  });
+  send(res, 200, { ok: true, plan });
+}
+
+// ---------- 내 작업 기록 (2026-12-08, 배울 점 5) ----------
+// 결혼식마다 실제로 일어난 일만: 올린 장수·조명 구역·손보정 장수·내보낸 장수. "다음엔 손보정이 줄어든다" 같은 약속은 하지 않음
+// (C2 시험에서 손보정 장수가 줄어든다는 근거는 없었음).
+function history(ctx, req, res) {
+  const u = requireUser(ctx, req);
+  const rows = ctx.db.app.all('SELECT * FROM weddings WHERE user_id=? ORDER BY created_at DESC LIMIT 200', u.id);
+  const res1 = (j) => { try { return j && j.result ? JSON.parse(j.result) : null; } catch { return null; } };
+  const done = (wid, kind) => ctx.db.jobs.get("SELECT * FROM jobs WHERE wedding_id=? AND kind=? AND state='done' ORDER BY created_at DESC LIMIT 1", wid, kind);
+  const weddings = rows.map((w) => {
+    const prep = res1(done(w.id, 'prepare'));
+    const learned = res1(done(w.id, 'learn'));
+    const ex = res1(done(w.id, 'export'));
+    const exports = ctx.db.jobs.get("SELECT COUNT(*) AS n FROM jobs WHERE wedding_id=? AND kind='export' AND state='done'", w.id).n;
+    const picks = ctx.db.app.get('SELECT COUNT(*) AS n FROM share_picks WHERE wedding_id=? AND (picked=1 OR (note IS NOT NULL AND note != \'\'))', w.id).n;
+    return { id: w.id, title: w.title, created_at: w.created_at, deleted: !!w.deleted_at, paid_via: w.paid_via,
+      photos: prep?.photos ?? null, zones: Array.isArray(prep?.zones) ? prep.zones.length : null,
+      fixes: learned?.n ?? null, exported_photos: ex?.photos ?? null, exports, couple_picks: picks };
+  });
+  const prefs = readPrefs(ctx, u.id);
+  send(res, 200, { weddings, ref_style: prefs.refStyle || null,
+    totals: { weddings: weddings.length, exported: weddings.filter((w) => w.exports > 0).length,
+      photos_exported: weddings.reduce((a, w) => a + (w.exported_photos || 0), 0) } });
 }
 
 // ---------- 엔진 API 중계 ----------
@@ -342,7 +402,7 @@ async function looks(ctx, req, res, params) {
 export function sweepExpired(ctx) {
   const rows = ctx.db.app.all('SELECT id FROM weddings WHERE deleted_at IS NULL AND delete_at < ?', now());
   for (const r of rows) {
-    ctx.db.app.run('UPDATE weddings SET deleted_at=? WHERE id=?', now(), r.id);
+    forget(ctx, r.id);
     submitJob(ctx.db, r.id, 'delete');
   }
   return rows.length;
@@ -355,6 +415,7 @@ export function weddingRoutes(router) {
     .add('GET', W, detail)
     .add('DELETE', W, remove)
     .add('DELETE', '/api/me', deleteAccount)
+    .add('GET', '/api/me/history', history)
     .add('POST', `${W}/uploads`, uploadPlan)
     .add('PUT', `${W}/files/:name`, uploadFile)
     .add('POST', `${W}/analyze`, analyze)

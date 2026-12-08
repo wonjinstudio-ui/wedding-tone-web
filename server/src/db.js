@@ -14,7 +14,8 @@ CREATE TABLE IF NOT EXISTS users (
   created_at TEXT NOT NULL,
   terms_version TEXT,                  -- 동의한 약관·처리방침 판(예: '2026-11-trial')
   terms_agreed_at TEXT,
-  deleted_at TEXT                      -- 탈퇴: 이메일·이름을 지우고 이 시각을 남김(결제 기록 보관 때문에 행은 남김)
+  deleted_at TEXT,                     -- 탈퇴: 이메일·이름을 지우고 이 시각을 남김(결제 기록 보관 때문에 행은 남김)
+  sub_until TEXT                       -- 월 무제한: 이 시각까지 결혼식마다 결제 없이 다운로드(2026-12-08)
 );
 CREATE TABLE IF NOT EXISTS oauth_accounts (
   provider TEXT NOT NULL, subject TEXT NOT NULL, user_id TEXT NOT NULL REFERENCES users(id),
@@ -33,11 +34,25 @@ CREATE TABLE IF NOT EXISTS weddings (
   created_at TEXT NOT NULL,
   delete_at TEXT NOT NULL,             -- 이 시각이 지나면 사진·결과 자동 삭제
   deleted_at TEXT,
-  planned INTEGER                      -- 올리려던 장수(폴더의 JPG 수). 새로고침 뒤에도 '몇 장 빠졌는지' 알려 주려고
+  planned INTEGER,                     -- 올리려던 장수(폴더의 JPG 수). 새로고침 뒤에도 '몇 장 빠졌는지' 알려 주려고
+  share_token TEXT,                    -- 신랑·신부 링크(/g/토큰). 비우면 링크가 막힘 (2026-12-08)
+  share_pin TEXT,                      -- 링크 비밀번호 숫자 4자리. 작가가 다시 볼 수 있게 그대로 둠(계정 비밀번호가 아님)
+  share_key TEXT,                      -- PIN을 맞힌 브라우저에 주는 쿠키 값. 링크를 다시 만들면 바뀜
+  share_created_at TEXT
 );
 CREATE INDEX IF NOT EXISTS weddings_user ON weddings(user_id, created_at);
 CREATE TABLE IF NOT EXISTS user_prefs (   -- 작가 설정(계정에 저장 — 다른 컴퓨터에서도 같게): 고른 필터·필터별 조정값
   user_id TEXT PRIMARY KEY REFERENCES users(id), data TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS share_picks (  -- 신랑·신부가 링크에서 고른 사진·메모 → 작가의 정밀 보정 목록
+  wedding_id TEXT NOT NULL REFERENCES weddings(id), name TEXT NOT NULL, picked INTEGER NOT NULL DEFAULT 0, note TEXT,
+  updated_at TEXT NOT NULL, PRIMARY KEY (wedding_id, name)
+);
+CREATE TABLE IF NOT EXISTS trials (        -- 가입 전 체험: 사진 10장까지, 1시간 뒤 삭제 (2026-12-08)
+  id TEXT PRIMARY KEY,                 -- 't' + 12자 (워커·엔진에는 결혼식 id처럼 씀)
+  key_hash TEXT NOT NULL,              -- 브라우저 쿠키 값의 sha256
+  ip_hash TEXT, created_at TEXT NOT NULL, delete_at TEXT NOT NULL, deleted_at TEXT,
+  ready INTEGER NOT NULL DEFAULT 0     -- 구역마다 기준 컷을 자동으로 정했는지
 );
 CREATE TABLE IF NOT EXISTS payments (
   id TEXT PRIMARY KEY, user_id TEXT NOT NULL, wedding_id TEXT, amount INTEGER NOT NULL, currency TEXT NOT NULL,
@@ -57,6 +72,7 @@ CREATE INDEX IF NOT EXISTS jobs_wedding ON jobs(wedding_id, state);
 `;
 
 export const now = () => new Date().toISOString().replace(/\.\d+Z$/, '+00:00');
+export const isoAfterMs = (ms) => new Date(Date.now() + ms).toISOString().replace(/\.\d+Z$/, '+00:00');
 export const isoAfter = (days) => new Date(Date.now() + days * 86400e3).toISOString().replace(/\.\d+Z$/, '+00:00');
 const B32 = 'abcdefghijklmnopqrstuvwxyz234567';
 export function newId(prefix) {
@@ -80,7 +96,11 @@ export function openDbs(cfg) {
   }
   // 2026-11-24: 가입 동의 기록·계정 탈퇴
   const ucols = app.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
-  for (const c of ['terms_version', 'terms_agreed_at', 'deleted_at']) if (!ucols.includes(c)) app.exec(`ALTER TABLE users ADD COLUMN ${c} TEXT`);
+  for (const c of ['terms_version', 'terms_agreed_at', 'deleted_at', 'sub_until']) if (!ucols.includes(c)) app.exec(`ALTER TABLE users ADD COLUMN ${c} TEXT`);
+  // 2026-12-08: 신랑·신부 링크
+  const wcols = app.prepare('PRAGMA table_info(weddings)').all().map((c) => c.name);
+  for (const c of ['share_token', 'share_pin', 'share_key', 'share_created_at']) if (!wcols.includes(c)) app.exec(`ALTER TABLE weddings ADD COLUMN ${c} TEXT`);
+  app.exec('CREATE UNIQUE INDEX IF NOT EXISTS weddings_share ON weddings(share_token) WHERE share_token IS NOT NULL');
   const jobs = open(cfg.jobsDb, JOBS_SCHEMA);
   const q = (db) => ({
     get: (sql, ...a) => db.prepare(sql).get(...a),
@@ -99,12 +119,15 @@ export function submitJob(db, weddingId, kind, params = {}) {
   return id;
 }
 
+// 내보내기 결과의 갤러리 파일 이름 목록(수천 개)은 화면 폴링에 보낼 필요가 없음
+const stripNames = (x) => (x && x.gallery ? { ...x, gallery: { prefix: x.gallery.prefix, count: (x.gallery.names || []).length } } : x);
+
 export function jobView(r) {
   if (!r) return null;
   return {
     id: r.id, kind: r.kind, state: r.state, progress: r.progress, message: r.message,
     look_name: r.kind === 'export' ? (JSON.parse(r.params || '{}').look_name ?? null) : undefined,
-    result: r.result ? JSON.parse(r.result) : null,
+    result: r.result ? stripNames(JSON.parse(r.result)) : null,
     // 워커의 자세한 오류(파이썬 추적 정보)는 작가에게 보이지 않게 첫 줄만
     error: r.error ? String(r.error).split('\n')[0] : null,
     created_at: r.created_at, finished_at: r.finished_at,

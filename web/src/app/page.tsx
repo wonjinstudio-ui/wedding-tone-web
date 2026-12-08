@@ -63,7 +63,7 @@ export default function Home() {
             <div>
               <p className="font-display text-[28px] leading-snug">첫 결혼식을 만들어 볼까요?</p>
               <p className="mt-3 max-w-md text-md text-text-2">
-                이름을 정하고 촬영 폴더를 끌어다 놓으면 업로드가 시작돼요. {COPY.payWhen}
+                이름을 정하고 촬영 폴더를 끌어다 놓으면 업로드가 시작돼요. {COPY.payWhen} {COPY.noPay}
               </p>
               <Button className="mt-8 h-12 rounded-xl px-6 text-[15px]" onClick={newWedding}>새 결혼식 만들기</Button>
               <dl className="mt-10 grid gap-4 text-sm sm:grid-cols-3">

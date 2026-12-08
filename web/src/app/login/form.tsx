@@ -21,7 +21,7 @@ export function LoginForm({ hero }: { hero: string | null }) {
   const router = useRouter();
   const qc = useQueryClient();
   const params = useSearchParams();
-  const [mode, setMode] = useState<"login" | "signup">("login");
+  const [mode, setMode] = useState<"login" | "signup">(params.get("mode") === "signup" ? "signup" : "login");   // 체험 화면에서 오면 가입부터
   const [email, setEmail] = useState("");
   const [pw, setPw] = useState("");
   const [err, setErr] = useState<string | null>(params.get("error"));
@@ -87,7 +87,8 @@ export function LoginForm({ hero }: { hero: string | null }) {
         <div className="mx-auto w-full max-w-[400px] rounded-3xl bg-panel p-8 shadow-soft sm:p-10">
           <Logo className="mb-8 lg:hidden" />
           <h2 className="font-display text-[28px] tracking-[-0.01em]">{mode === "login" ? "한톤에 오신 걸 환영해요" : "시작해 볼까요"}</h2>
-          <p className="mt-2 text-[15px] text-text-2">{COPY.trial}</p>
+          <p className="mt-2 text-[15px] text-text-2">{COPY.trial} {COPY.noPay}</p>
+          <Link href="/try" className="mt-3 inline-block text-sm font-medium text-text underline underline-offset-4">가입 전에 사진 10장으로 먼저 해 보기 →</Link>
 
           <div className="mt-7 space-y-2.5">
             <a href="/api/auth/kakao/start"
