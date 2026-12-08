@@ -1,7 +1,7 @@
 // 가입 전 체험의 '올리기 전 확인'(2026-12-08): 촬영 정보 읽기와 맞출 짝 판단
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkTrial, needsWarning, parseExifTime, readPhotoMeta, SCENE_GAP_MS } from "../src/lib/trial-check.ts";
+import { checkTrial, isCoarseMake, needsWarning, parseExifTime, readPhotoMeta, SCENE_GAP_MS } from "../src/lib/trial-check.ts";
 
 /** Make와 DateTimeOriginal만 든 작은 JPG 머리(EXIF APP1) */
 function jpg(make: string | null, when: string | null, le = true): Uint8Array {
@@ -43,12 +43,14 @@ const at = (min: number) => Date.UTC(2026, 10, 21, 11, 0) + min * 60_000;
 test("모두 다른 때 찍은 사진 10장 → 맞출 짝 없음, 알려 줌", () => {
   const c = checkTrial(Array.from({ length: 10 }, (_, i) => ({ make: "Canon", time: at(i * 20) })));
   assert.equal(c.paired, 0);
+  assert.equal(c.coarse, 0);
   assert.ok(needsWarning(c));
 });
 
 test("한 장소에서 연달아 찍은 사진이 섞이면 알리지 않음", () => {
   const c = checkTrial([0, 1, 2, 3, 4, 90, 91, 92, 93, 94].map((m) => ({ make: "NIKON CORPORATION", time: at(m) })));
   assert.equal(c.paired, 10);
+  assert.equal(c.coarse, 0);
   assert.ok(!needsWarning(c));
   assert.equal(checkTrial([{ make: "SONY", time: at(0) }, { make: "SONY", time: at(0) + SCENE_GAP_MS + 1 }]).paired, 0);
 });
@@ -59,4 +61,19 @@ test("촬영 정보가 없는 사진·휴대폰 사진은 알려 줌", () => {
   assert.equal(c.unsupported, 1);
   assert.equal(c.paired, 2);   // 휴대폰 사진은 짝으로 세지 않음
   assert.ok(needsWarning(c));
+});
+
+test("소니·후지필름은 분석되지만 덜 세밀함을 알려 줌", () => {
+  const c = checkTrial([0, 1, 2, 3].map((m, i) => ({ make: i % 2 ? "FUJIFILM" : "SONY", time: at(m) })));
+  assert.equal(c.coarse, 4);
+  assert.equal(c.unsupported, 0);
+  assert.equal(c.paired, 4);
+  assert.ok(needsWarning(c));
+  assert.ok(isCoarseMake("SONY") && isCoarseMake("FUJIFILM") && !isCoarseMake("Canon") && !isCoarseMake(null));
+});
+
+test("캐논과 소니를 섞으면 소니만 세고 짝은 함께 셈", () => {
+  const c = checkTrial([{ make: "Canon", time: at(0) }, { make: "Canon", time: at(1) }, { make: "SONY", time: at(2) }]);
+  assert.equal(c.coarse, 1);
+  assert.equal(c.paired, 3);
 });

@@ -96,6 +96,14 @@ export default function TryPage() {
   const matched = photos.filter((p) => !p.is_ref && (perZone[p.zone] ?? 0) > 1).length;
   // 혼자인 장면(맞출 짝이 없어 그대로인 사진). 많으면 비교가 거의 안 보여서 안내(10장 중 9장이 '그대로'였던 사용성 시험)
   const alone = photos.filter((p) => (perZone[p.zone] ?? 0) === 1).length;
+  // 엔진이 남긴 안내(예: 소니·후지필름은 시각·밝기로만 장면을 나눔). 결혼식 분석 화면(processing)과 같은 모양
+  const notes = [
+    ...(status?.nowb ? ["이 카메라 JPG에는 색온도 기록이 없어 촬영 시각과 밝기로 장면을 나눴어요. 조명이 다른 사진이 한 장면에 섞일 수 있어요."] : []),
+    ...(status?.warnings ?? []),
+  ];
+  const warnList = notes.length
+    ? <ul className="mt-4 max-w-[66ch] space-y-1 text-sm text-warn-fg">{notes.map((w) => <li key={w}>{w}</li>)}</ul>
+    : null;
 
   return (
     <OuterShell width="wide" themeToggle={false}>
@@ -121,7 +129,9 @@ export default function TryPage() {
 
         {phase === "confirm" && pending && (
           <div role="alert" className="mt-10 max-w-[66ch] rounded-[14px] bg-raised px-5 py-4 text-sm leading-relaxed text-text-2">
-            <p className="text-md font-semibold text-text">이대로면 맞출 사진 짝이 없을 수 있어요</p>
+            <p className="text-md font-semibold text-text">
+              {pending.check.paired < 2 || pending.check.noExif > 0 || pending.check.unsupported > 0 ? "이대로면 맞출 사진 짝이 없을 수 있어요" : "올리기 전에 알려 드려요"}
+            </p>
             <ul className="mt-2 list-disc space-y-1 pl-5">
               {pending.check.paired < 2 && pending.check.total - pending.check.noExif - pending.check.unsupported > 0 && (
                 <li>고른 사진이 서로 5분 넘게 떨어져 찍혔어요. 한톤은 같은 빛에서 연달아 찍은 사진끼리 맞춰서, 장소마다 한 장씩이면 바뀌는 게 없어요.</li>
@@ -130,7 +140,10 @@ export default function TryPage() {
                 <li>촬영 정보가 없는 사진 {fmt.n(pending.check.noExif)}장 — 보정 프로그램에서 내보냈거나 메신저로 받은 사진 같아요. 카메라에서 나온 JPG 그대로 골라 주세요.</li>
               )}
               {pending.check.unsupported > 0 && (
-                <li>아직 분석하지 못하는 기기의 사진 {fmt.n(pending.check.unsupported)}장(휴대폰 등) — 캐논·니콘·소니·후지필름 같은 카메라 JPG를 골라 주세요.</li>
+                <li>아직 분석하지 못하는 기기의 사진 {fmt.n(pending.check.unsupported)}장(휴대폰 등) — 카메라에서 나온 JPG를 골라 주세요.</li>
+              )}
+              {pending.check.coarse > 0 && (
+                <li>소니·후지필름 JPG {fmt.n(pending.check.coarse)}장 — 색온도 기록이 없어 장면이 덜 세밀하게 나뉠 수 있어요. 조명이 다른 사진이 한 장면에 섞일 수 있어요.</li>
               )}
             </ul>
             <div className="mt-4 flex flex-wrap gap-2">
@@ -169,12 +182,14 @@ export default function TryPage() {
             <div><Button variant="secondary" className="mt-4 h-10 rounded-xl" onClick={removeNow}>다른 사진으로 다시 하기</Button></div>
           </div>
         )}
+        {phase === "ready" && matched === 0 && warnList}
         {phase === "ready" && matched > 0 && (
           <>
             <p className="mt-6 max-w-[66ch] text-sm leading-relaxed text-text-2">
               장면 {fmt.n(status?.zones ?? 0)}개로 나누고, 장면마다 자동으로 고른 기준 사진 한 장에 나머지 사진의 밝기와 색을 맞췄어요.
               보정값은 넣지 않은 자동 결과예요. 가입하면 장면마다 기준 사진을 작가님 색으로 보정하고, 직접 맞춘 40~50장을 배워 결혼식 전체에 적용해요.
             </p>
+            {warnList}
             {alone * 2 >= photos.length && (
               <div className="mt-5 max-w-[66ch] rounded-[14px] bg-raised px-5 py-4 text-sm leading-relaxed text-text-2">
                 {fmt.n(photos.length)}장 중 {fmt.n(alone)}장은 빛이 혼자 달라 맞출 짝이 없어 그대로예요. 같은 장소에서 연달아 찍은 사진을 3장 이상씩 넣으면 차이가 더 잘 보여요.

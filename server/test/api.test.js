@@ -468,10 +468,11 @@ test('가입 전 체험: 쿠키 하나로 올리기(최대 장수) → 분석 �
   const job = (await call('POST', '/api/trial/analyze', { headers: C })).body.job;
   assert.equal((await call('GET', '/api/trial', { headers: C })).body.stage, 'analyzing');
   assert.equal((await call('GET', '/api/trial/photos/1/render', { headers: C })).status, 409);
-  finishJob(job, { photos: 2, zones: [{ zone: 0, ref: 1 }, { zone: 1, ref: 2 }] });
+  finishJob(job, { photos: 2, zones: [{ zone: 0, ref: 1 }, { zone: 1, ref: 2 }], warnings: ['색 경고'] });
   engineCalls = [];
   r = await call('GET', '/api/trial', { headers: C });
   assert.equal(r.body.stage, 'ready'); assert.equal(r.body.photos.length, 2); assert.equal(r.body.zones, 2);
+  assert.deepEqual(r.body.warnings, ['색 경고']); assert.equal(r.body.nowb, false);
   const refs = engineCalls.filter((c) => c.method === 'PUT' && c.url.startsWith(`/v1/weddings/${tid}/zones/`));
   assert.deepEqual(refs.map((c) => [c.url, JSON.parse(c.body)]), [[`/v1/weddings/${tid}/zones/0/reference`, { settings: {} }], [`/v1/weddings/${tid}/zones/1/reference`, { settings: {} }]]);
   await call('GET', '/api/trial', { headers: C });

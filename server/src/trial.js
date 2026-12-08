@@ -108,6 +108,9 @@ async function status(ctx, req, res) {
   const body = r.ok ? await r.json() : { items: [] };
   const zoneOf = new Map((result.zones || []).map((z) => [z.zone, z]));
   send(res, 200, { ...out, stage: 'ready', job: jobView(prep), zones: (result.zones || []).length,
+    // 색온도 기록 없는 카메라(nowb, 02_prototype wsnap/worker.py)의 경고는 '이 사진만 따로 조정'(가입 뒤 기능)을 말하므로 빼고, 화면이 체험용 문장을 씀
+    nowb: !!result.nowb,
+    warnings: (Array.isArray(result.warnings) ? result.warnings : []).filter((w) => !(result.nowb && String(w).startsWith('이 카메라 JPG에는'))),
     photos: (body.items || []).map((p) => ({ id: p.id, name: p.name, zone: p.zone, is_ref: p.is_ref || zoneOf.get(p.zone)?.ref === p.id })) });
 }
 

@@ -38,7 +38,7 @@ export type Wedding = {
   progress?: { photos: number; zones: number; references_saved: number; fix_total: number; fix_done: number; learned: boolean; next: string;
     suspects: number; suspects_undecided: number; excluded: number; select_done: boolean };
 };
-export type Zone = { zone: number; n: number; cct: number; ev?: number | null; t0?: string | null; t1?: string | null; ref: number; ref_cct: number | null; settings: Settings | null };
+export type Zone = { zone: number; n: number; cct: number | null; ev?: number | null; t0?: string | null; t1?: string | null; ref: number; ref_cct: number | null; settings: Settings | null };
 export type Settings = { exposure: number; temp: number | null; tint: number; contrast: number; highlights: number; shadows: number; saturation: number;
   sharpen?: number; vignette?: number };
 export type FixItem = { id: number; zone: number; ref: number; dx: number; dm: number; dg: number; done: boolean; excluded?: boolean };
@@ -71,7 +71,7 @@ export type Gallery = { title: string; photographer: string | null; delete_at: s
 /** 가입 전 체험(2026-12-08) */
 export type TrialPhoto = { id: number; name: string; zone: number; is_ref: boolean };
 export type TrialStatus = { trial: { delete_at: string; max_photos: number }; uploaded: number; stage: "uploading" | "analyzing" | "ready" | "failed";
-  job?: JobView; zones?: number; photos?: TrialPhoto[] };
+  job?: JobView; zones?: number; photos?: TrialPhoto[]; warnings?: string[]; nowb?: boolean };
 /** 내 작업 기록(2026-12-08): 실제 일어난 일만 */
 export type HistoryRow = { id: string; title: string; created_at: string; deleted: boolean; paid_via: string | null; photos: number | null;
   zones: number | null; fixes: number | null; exported_photos: number | null; exports: number; couple_picks: number };

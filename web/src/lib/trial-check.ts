@@ -1,4 +1,5 @@
 // 가입 전 체험: 올리기 전에 고른 사진의 촬영 정보(EXIF)만 읽어, 맞출 짝이 없을 것 같으면 먼저 알려 줌(2026-12-08 대표님 요청).
+// 소니·후지필름 JPG는 색온도 기록이 없어 엔진이 시각·밝기로만 장면을 나눔(wsnap/tone.py '색 없이 나누기') → 막지 않고 알림.
 // 엔진은 5분 넘게 비면 다른 장면으로 나누고(02_prototype wsnap/tone.py TONE_SCENE_GAP_S), 색온도는 카메라 기록이나
 // 기종 색 행렬로 구함(wsnap/cammatrix.py _MAKERS). 여기서는 시간과 카메라 회사만 보므로 '그럴 수 있어요' 수준의 안내.
 // import 없는 순수 함수 — web/test/trial-check.test.ts가 확인
@@ -6,8 +7,11 @@
 /** 엔진이 장면을 나누는 시간 간격(5분) */
 export const SCENE_GAP_MS = 5 * 60_000;
 
-/** 엔진이 색온도를 구할 수 있는 카메라 회사(wsnap/cammatrix.py _MAKERS와 같게) */
+/** 엔진이 분석할 수 있는 카메라 회사(wsnap/cammatrix.py _MAKERS와 같게).
+ * 캐논·니콘은 실제 카메라 JPG로 확인. 파나소닉·올림푸스·OM·라이카는 실제 JPG로 확인 안 함 */
 const MAKERS = ["canon", "nikon", "sony", "fujifilm", "panasonic", "olympus", "om digital", "leica"];
+/** 분석은 되지만 카메라 JPG 메이커노트에 화이트밸런스 배율·색온도가 없는 회사(2026-12-08 A7 IV·X-T4 실측) → 장면이 덜 세밀함 */
+const COARSE = ["sony", "fujifilm"];
 
 export type PhotoMeta = { make: string | null; time: number | null };
 export type TrialCheck = {
@@ -15,6 +19,7 @@ export type TrialCheck = {
   noExif: number;        // 촬영 시각도 카메라 정보도 없음(보정 프로그램에서 내보냈거나 메신저로 받은 사진)
   unsupported: number;   // 카메라 정보는 있지만 엔진이 아직 색온도를 못 구하는 기기(휴대폰 등)
   paired: number;        // 5분 안에 찍은 다른 사진이 있는 사진(같은 장면이 될 수 있음)
+  coarse: number;        // 색온도 기록이 없어 시각·밝기로만 장면을 나누는 사진(소니·후지필름)
 };
 
 export function isSupportedMake(make: string | null): boolean {
@@ -22,17 +27,23 @@ export function isSupportedMake(make: string | null): boolean {
   return MAKERS.some((k) => m.includes(k));
 }
 
+export function isCoarseMake(make: string | null): boolean {
+  const m = (make ?? "").toLowerCase();
+  return COARSE.some((k) => m.includes(k));
+}
+
 export function checkTrial(list: PhotoMeta[]): TrialCheck {
   const noExif = list.filter((p) => !p.make && p.time == null).length;
   const unsupported = list.filter((p) => p.make && !isSupportedMake(p.make)).length;
   const times = list.filter((p) => isSupportedMake(p.make) && p.time != null).map((p) => p.time as number).sort((a, b) => a - b);
   const paired = times.filter((t, i) => (i > 0 && t - times[i - 1] <= SCENE_GAP_MS) || (i < times.length - 1 && times[i + 1] - t <= SCENE_GAP_MS)).length;
-  return { total: list.length, noExif, unsupported, paired };
+  const coarse = list.filter((p) => isCoarseMake(p.make)).length;
+  return { total: list.length, noExif, unsupported, paired, coarse };
 }
 
-/** 그대로 올려도 비교가 거의 안 보일 것 같으면 true(맞출 짝이 2장 미만이거나, 분석 못 하는 사진이 섞임) */
+/** 올리기 전에 알릴 것이 있으면 true(맞출 짝이 2장 미만, 분석 못 하는 사진이 섞임, 장면이 덜 세밀한 카메라) */
 export function needsWarning(c: TrialCheck): boolean {
-  return c.paired < 2 || c.noExif > 0 || c.unsupported > 0;
+  return c.paired < 2 || c.noExif > 0 || c.unsupported > 0 || c.coarse > 0;
 }
 
 /** JPG 앞부분에서 카메라 회사(Make)와 촬영 시각(DateTimeOriginal, 없으면 DateTime)을 읽음. 시각은 비교용 숫자(ms, 시간대 무시) */
