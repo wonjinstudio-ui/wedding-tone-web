@@ -35,9 +35,9 @@ const CANVAS: { key: Canvas; label: string; swatch: string }[] = [
 export const SHORTCUTS: { group: string; items: [string[], string][] }[] = [
   { group: "어디서나", items: [[["?"], "단축키 표"], [["Space"], "누르는 동안 원본 보기"], [["Z"], "100% 확대"], [["["], "왼쪽 패널 접기"], [["]"], "오른쪽 패널 접기"]] },
   { group: "흔들린 것 같은 사진 보기 (전체 확인에서)", items: [[["X"], "제외"], [["Enter"], "남기기"], [["Backspace"], "이전 사진"]] },
-  { group: "기준 사진", items: [[["↑", "↓"], "조정할 슬라이더 고르기"], [["←", "→"], "고른 슬라이더 값 바꾸기"], [["Shift"], "+ ←→ = 5배"], [["W"], "흰색 찍기(누른 곳을 흰색으로)"]] },
+  { group: "기준 사진", items: [[["↑", "↓"], "조정할 슬라이더 고르기"], [["←", "→"], "고른 슬라이더 값 바꾸기"], [["Shift", "←", "→"], "5배씩 바꾸기"], [["W"], "흰색 찍기(누른 곳을 흰색으로)"]] },
   { group: "직접 맞추기", items: [[["↑", "↓"], "밝기 ±1/6스톱"], [["←", "→"], "색온도 (→ 따뜻하게)"], [[",", "."], "틴트 초록 / 마젠타"],
-    [["Shift"], "+ 위 키 = 3배"], [["0"], "이 사진 처음 값으로"], [["Enter"], "저장하고 다음"], [["Backspace"], "이전 사진"], [["X"], "이 사진 제외"]] },
+    [["Shift"], "누른 채 위 키 → 3배씩"], [["0"], "이 사진 처음 값으로"], [["Enter"], "저장하고 다음"], [["Backspace"], "이전 사진"], [["X"], "이 사진 제외"]] },
   { group: "전체 확인", items: [[["←", "→", "↑", "↓"], "사진 이동"], [["X"], "제외 / 다시 넣기"], [["O"], "원본 보기 켜고 끄기"]] },
 ];
 
@@ -50,6 +50,32 @@ function doneOf(w: Wedding | undefined): Record<StepKey, boolean> {
     upload: prepared, reference: refs, fixes: refs && !!p && p.fix_done >= p.fix_total,
     review: !!p?.learned, filter: w?.stage === "exporting" || w?.stage === "exported", download: w?.stage === "exported",
   };
+}
+
+/** 다운로드 화면(바깥 화면) 위에 작은 단계 줄 — 작업 화면에서 넘어와도 흐름이 이어져 보이게(2026-12-08 사용성 시험) */
+export function StepTrail({ id, wedding }: { id: string; wedding: Wedding | undefined }) {
+  const done = doneOf(wedding);
+  return (
+    <nav aria-label="단계" className="flex flex-wrap items-center gap-x-1 gap-y-1 text-[13px]">
+      {STEPS.map((s, i) => {
+        const last = s.key === "download";
+        const inner = (
+          <>
+            {done[s.key] && !last ? <Check aria-label="끝남" className="size-3.5 text-success-fg" strokeWidth={3} /> : i > 0 && <span className="tnum text-text-3">{i}</span>}
+            {s.label}
+          </>
+        );
+        return (
+          <span key={s.key} className="flex items-center gap-1">
+            {i > 0 && <span aria-hidden className="px-1 text-text-3">›</span>}
+            {last
+              ? <span aria-current="step" className="flex items-center gap-1 font-semibold text-text">{inner}</span>
+              : <Link href={`/w/${id}/${s.key === "upload" ? "processing" : s.key}`} className="flex items-center gap-1 rounded px-1 text-text-2 hover:bg-hover hover:text-text">{inner}</Link>}
+          </span>
+        );
+      })}
+    </nav>
+  );
 }
 
 const NextSlot = createContext<HTMLElement | null>(null);

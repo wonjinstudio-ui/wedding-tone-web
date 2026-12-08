@@ -27,6 +27,8 @@ export function SliderRow({ def, value, onChange, onCommit, reset, active, onSel
     lastKey.current = { v, t: now };
     if (v !== value) onChange(v);
   };
+  // 직접 입력 칸: 원래 값을 슬라이더 칸 단위로 반올림해 전부 선택된 채로 엶(0.064·"1.20.5"처럼 이어 붙던 문제, 2026-12-08)
+  const dec = String(def.step).split(".")[1]?.length ?? 0;
   const c = def.center ?? 0;
   const pct = (v: number) => ((v - def.min) / (def.max - def.min)) * 100;
   const lo = Math.min(pct(c), pct(value)), hi = Math.max(pct(c), pct(value));
@@ -38,11 +40,11 @@ export function SliderRow({ def, value, onChange, onCommit, reset, active, onSel
         <label className={cn("text-sm", changed ? "text-text" : "text-text-2")} onDoubleClick={() => { onChange(reset); onCommit?.(reset); }}
           title="더블클릭하면 처음 값으로">{def.label}</label>
         {edit === null ? (
-          <button className="rounded px-1 text-sm tnum text-text hover:bg-raised" onClick={() => setEdit(String(value))} aria-label={`${def.label} 값 직접 입력`}>
+          <button className="rounded px-1 text-sm tnum text-text hover:bg-raised" onClick={() => setEdit(String(Number(value.toFixed(dec))))} aria-label={`${def.label} 값 직접 입력`}>
             {def.fmt(value)}{def.unit && <span className="ml-0.5 text-xs text-text-3">{def.unit}</span>}
           </button>
         ) : (
-          <input autoFocus className="h-6 w-20 rounded border border-line-strong bg-raised px-1.5 text-right text-sm tnum outline-none focus:border-brand-fg"
+          <input autoFocus onFocus={(e) => e.target.select()} className="h-6 w-20 rounded border border-line-strong bg-raised px-1.5 text-right text-sm tnum outline-none focus:border-brand-fg"
             value={edit} onChange={(e) => setEdit(e.target.value)}
             onBlur={() => { const v = parseFloat(edit.replace("−", "-")); if (!isNaN(v)) { const nv = Math.min(def.max, Math.max(def.min, v)); onChange(nv); onCommit?.(nv); } setEdit(null); }}
             onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") setEdit(null); }} />

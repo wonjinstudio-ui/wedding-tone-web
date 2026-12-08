@@ -16,6 +16,7 @@ import { lookSpec, SKIN_TONES, useAccountPrefs, useMe, useWedding } from "@/lib/
 import { usePreview } from "@/lib/preview";
 import { lightroomNames, notesList } from "@/lib/select-copy";
 import { useConfirm } from "@/components/app/confirm";
+import { StepTrail } from "@/components/app/work-shell";
 
 export default function DownloadPage() {
   const { id } = useParams<{ id: string }>();
@@ -83,7 +84,7 @@ export default function DownloadPage() {
   return (
     <OuterShell active="weddings" width="wide">
       <div className="pt-8">
-        <Link href={`/w/${id}/filter`} className="text-[13px] text-text-2 hover:text-text">← 필터로 돌아가기</Link>
+        <StepTrail id={id} wedding={w} />
         <h1 className="mt-3 text-[34px] font-bold leading-tight tracking-[-0.02em]">{w?.title ?? " "}</h1>
         <p className="mt-1.5 text-[15px] text-text-2">
           {running ? "다운로드 파일을 만드는 중이에요." : done ? "다운로드할 수 있어요." : "마지막으로 보정 전후를 보고, 다운로드하세요."}

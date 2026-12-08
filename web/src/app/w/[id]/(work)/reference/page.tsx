@@ -25,7 +25,16 @@ const STYLE_KEYS = ["contrast", "saturation", "sharpen", "vignette"] as const;
 const STYLE_TEXT = "대비·채도·샤프닝·비네팅";
 
 /** 장면의 빛을 한마디로(찍힌 색온도 기준) */
-const lightText = (k: number) => (k < 3600 ? "따뜻한 조명" : k < 4600 ? "살짝 따뜻한 빛" : k < 5800 ? "낮 빛" : "차가운 빛(그늘·흐림)");
+// 장면 설명: 빛의 색(색온도) + 이 결혼식 안에서 밝은지 어두운지 + 촬영 시각.
+// 2026-12-08 사용성 시험: 색온도만 보고 '낮 빛'이라 했는데 실제는 어두운 예식장(LED 조명), 같은 이름이 두 번씩 나왔음 → 빛의 '출처'는 말하지 않고 색만.
+const lightText = (k: number) => (k < 3600 ? "노란 조명" : k < 4600 ? "따뜻한 빛" : k < 5800 ? "흰 빛" : "푸른 빛");
+function sceneText(z: Zone, all: Zone[]) {
+  const evs = all.map((x) => x.ev).filter((v): v is number => v != null).sort((a, b) => a - b);
+  const med = evs.length ? evs[Math.floor(evs.length / 2)] : null;
+  const bright = z.ev == null || med == null ? "" : z.ev <= med - 1 ? " · 어두운 곳" : z.ev >= med + 1 ? " · 밝은 곳" : "";
+  return `${lightText(z.cct)}${bright}`;
+}
+const timeText = (z: Zone) => (z.t0 ? (z.t1 && z.t1 !== z.t0 ? `${z.t0}~${z.t1}` : z.t0) : "");
 
 const base = (z: Zone): Settings => ({ exposure: 0, temp: Math.round(z.ref_cct || z.cct || 5000), tint: 0, contrast: 0, highlights: 0, shadows: 0, saturation: 0, sharpen: 0, vignette: 0 });
 
@@ -194,8 +203,9 @@ export default function ReferencePage() {
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-1.5 text-[13px] font-medium">
                     <span aria-hidden className="size-2 rounded-full" style={{ background: zoneColor(x.zone) }} />장면 {x.zone + 1}
+                    {timeText(x) && <span className="text-[11.5px] font-normal text-text-3 tnum">{timeText(x)}</span>}
                   </span>
-                  <span className="block truncate text-[11.5px] text-text-3 tnum">{lightText(x.cct)} · {x.n.toLocaleString("ko-KR")}장</span>
+                  <span className="block truncate text-[11.5px] text-text-3 tnum">{sceneText(x, zones)} · {x.n.toLocaleString("ko-KR")}장</span>
                 </span>
                 {x.settings ? <Check aria-label="저장됨" className="size-3.5 shrink-0 text-success-fg" /> : null}
               </button>

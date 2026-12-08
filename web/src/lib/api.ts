@@ -37,7 +37,7 @@ export type Wedding = {
   progress?: { photos: number; zones: number; references_saved: number; fix_total: number; fix_done: number; learned: boolean; next: string;
     suspects: number; suspects_undecided: number; excluded: number; select_done: boolean };
 };
-export type Zone = { zone: number; n: number; cct: number; ref: number; ref_cct: number | null; settings: Settings | null };
+export type Zone = { zone: number; n: number; cct: number; ev?: number | null; t0?: string | null; t1?: string | null; ref: number; ref_cct: number | null; settings: Settings | null };
 export type Settings = { exposure: number; temp: number | null; tint: number; contrast: number; highlights: number; shadows: number; saturation: number;
   sharpen?: number; vignette?: number };
 export type FixItem = { id: number; zone: number; ref: number; dx: number; dm: number; dg: number; done: boolean; excluded?: boolean };

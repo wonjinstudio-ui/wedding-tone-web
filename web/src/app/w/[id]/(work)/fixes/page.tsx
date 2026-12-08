@@ -79,9 +79,10 @@ export default function FixesPage() {
       const n = xs.findIndex((x, j) => j > i && open(x));
       setI(n >= 0 ? n : (xs.findIndex(open) >= 0 ? xs.findIndex(open) : xs.length));
       if (hintSeen < 3) setPrefs({ hintSeen: hintSeen + 1 });
+      void qc.invalidateQueries({ queryKey: ["wedding", id] });   // 위 단계 막대 'N/45'를 바로 갱신(A3)
     } catch (x) { toast.error(x instanceof ApiError ? x.message : "저장하지 못했어요"); }
     finally { saving.current = false; }
-  }, [items, i, id, hintSeen, setPrefs, url]);
+  }, [items, i, id, hintSeen, setPrefs, url, qc]);
 
   // X: 이 사진 제외(다운로드에서 빠짐) → 다음 사진으로. 한 번 더 누르면 다시 넣기
   const toggleExclude = useCallback(async () => {
@@ -93,14 +94,15 @@ export default function FixesPage() {
       await api.decide(id, cur.id, next ? "drop" : null);
       const xs = items.map((x, j) => (j === i ? { ...x, excluded: next } : x));
       setLocal(xs);
+      void qc.invalidateQueries({ queryKey: ["wedding", id] });
       if (next) {
-        toast(`이 사진을 제외했어요`, { action: { label: "다시 넣기", onClick: () => { api.decide(id, cur.id, null); setLocal((p) => (p ?? xs).map((x) => (x.id === cur.id ? { ...x, excluded: false } : x))); } } });
+        toast(`이 사진을 제외했어요`, { action: { label: "다시 넣기", onClick: () => { void api.decide(id, cur.id, null).then(() => qc.invalidateQueries({ queryKey: ["wedding", id] })); setLocal((p) => (p ?? xs).map((x) => (x.id === cur.id ? { ...x, excluded: false } : x))); } } });
         const n = xs.findIndex((x, j) => j > i && !x.done && !x.excluded);
         setI(n >= 0 ? n : xs.length);
       }
     } catch (x) { toast.error(x instanceof ApiError ? x.message : "제외하지 못했어요"); }
     finally { saving.current = false; }
-  }, [items, i, id]);
+  }, [items, i, id, qc]);
 
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
@@ -142,7 +144,8 @@ export default function FixesPage() {
   }
 
   const colors = fq.data?.colors ?? {};
-  const changed = useMemo(() => items.filter((x) => x.done && (x.dx || x.dm || x.dg)).length, [items]);
+  const excludedN = useMemo(() => items.filter((x) => x.excluded).length, [items]);
+  const changed = useMemo(() => items.filter((x) => x.done && !x.excluded && (x.dx || x.dm || x.dg)).length, [items]);
 
   const allDone = items.length > 0 && items.every((x) => x.done || x.excluded);
   const refUrl = it ? renderUrl(id, it.ref, { mode: "ref", edge: 1600 }) : null;
@@ -167,7 +170,7 @@ export default function FixesPage() {
     <div className="grid h-full place-items-center p-8">
       <div className="w-full max-w-md rounded-2xl bg-panel p-8 shadow-card">
         <h1 className="text-[26px] font-semibold tracking-[-0.02em]">직접 맞추기를 마쳤어요</h1>
-        <p className="mt-3 text-[15px] text-text-2 tnum">{items.length}장 중 {changed}장을 직접 맞췄고, {items.length - changed}장은 그대로 좋다고 했어요.</p>
+        <p className="mt-3 text-[15px] text-text-2 tnum">{items.length}장 중 {changed}장을 직접 맞췄고, {items.length - changed - excludedN}장은 그대로 좋다고 했어요{excludedN > 0 ? `. ${excludedN}장은 제외했어요` : ""}.</p>
         <p className="mt-1 text-[13px] text-text-3">이제 이 값을 배워서 나머지 사진에 적용해요.</p>
         <Button className="mt-7 h-11 px-6 text-[15px]" onClick={learn} disabled={learning}>
           {learning ? <><Loader2 className="animate-spin" /> 나머지 사진에 적용하는 중…</> : "나머지 사진에 적용"}
@@ -189,7 +192,7 @@ export default function FixesPage() {
         <PhotoStage src={url} beforeSrc={it ? renderUrl(id, it.id, { mode: "before" }) : null} showBefore={held} label="지금 사진" />
         {!held && it && <span className="pointer-events-none absolute left-4 top-4 rounded bg-black/70 px-2 py-1 text-xs font-semibold text-white">지금 사진{it.excluded ? " · 제외됨" : ""}</span>}
         {/* 그림이 뜨기 전의 Enter는 저장하지 않음(안 본 사진 저장 방지) → 왜 안 넘어가는지 한 줄로 알려 줌 */}
-        {it && !url && <p role="status" className="pointer-events-none absolute left-0 right-0 top-1/2 text-center text-sm text-text-3">사진을 불러오는 중… 뜨면 Enter로 저장해요</p>}
+        {it && !url && <p role="status" className="pointer-events-none absolute left-0 right-0 top-1/2 text-center text-sm text-on-canvas-2">사진을 불러오는 중… 뜨면 Enter로 저장해요</p>}
       </div>
       {hintSeen < 3 && (
         <p className="pointer-events-none absolute bottom-2 left-0 right-0 text-center text-xs text-text-3">
@@ -217,6 +220,8 @@ export default function FixesPage() {
                   onCommit={() => (document.activeElement as HTMLElement | null)?.blur?.()} />
               ))}
             </div>
+            {/* 색온도 값은 미레드(엔진 tonefix.py). 단위를 몰라 헷갈렸음(2026-12-08 사용성 시험) → 라이트룸 색온도로 대략 얼마인지 */}
+            <p className="text-[11.5px] leading-relaxed text-text-3">색온도 40 ≈ 라이트룸 색온도 약 1,000K(5,500K 기준)</p>
             <p className="text-[11.5px] leading-relaxed text-text-3">
               키보드: <Kbd>↑</Kbd><Kbd>↓</Kbd> 밝기 · <Kbd>←</Kbd><Kbd>→</Kbd> 색온도 · <Kbd>,</Kbd><Kbd>.</Kbd> 틴트 · <Kbd>Shift</Kbd> 3배 · <Kbd>0</Kbd> 처음 값으로
             </p>

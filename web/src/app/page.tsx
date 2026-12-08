@@ -52,14 +52,14 @@ export default function Home() {
       <div className="flex flex-wrap items-end justify-between gap-6 pt-12">
         <div>
           <h1 className="text-[34px] font-bold leading-tight tracking-[-0.03em] sm:text-[40px]">결혼식</h1>
-          <p className="mt-2 text-[16px] text-text-2">이어서 보정하거나, 끝난 결혼식을 다운로드하세요.</p>
+          <p className="mt-2 text-[16px] text-text-2">{weddings.length > 0 || loading ? "이어서 보정하거나, 끝난 결혼식을 다운로드하세요." : "결혼식 한 건씩 사진을 올려 톤과 밝기를 맞춰요."}</p>
         </div>
         {weddings.length > 0 && <Button className="h-11 rounded-xl px-5 text-[15px]" onClick={newWedding}>+ 새 결혼식</Button>}
       </div>
       {free && (
         <div className="mt-7 flex items-center gap-3 rounded-[14px] bg-raised px-[18px] py-3.5 text-[14px] text-text-2">
           <Gift aria-hidden className="size-[18px] shrink-0 text-text" />
-          <span><b className="font-semibold text-text">{COPY.trial}</b> {COPY.noPay}</span>
+          <span><b className="font-semibold text-text">{COPY.trial}</b>{weddings.length > 0 && <> {COPY.noPay}</>}</span>
         </div>
       )}
 

@@ -251,7 +251,7 @@ export default function GuidePage() {
                     {[...fixKeys, ...(space ? [space] : [])].map(([keys, desc]) => (
                       <tr key={desc} className="border-b border-line">
                         <td className="w-[150px] whitespace-nowrap px-1 py-2">{keys.map((k) => <K key={k}>{k}</K>)}{keys[0] === "Shift" && <span className="text-text-2"> + 위 키</span>}{keys[0] === "Space" && <span className="text-text-2"> 누르고 있기</span>}</td>
-                        <td className="px-1 py-2 text-text-2">{desc.replace(/^\+ 위 키 = /, "").replace(/^누르는 동안 /, "")}</td>
+                        <td className="px-1 py-2 text-text-2">{desc.replace(/^누른 채 위 키 → /, "").replace(/^누르는 동안 /, "")}</td>
                       </tr>
                     ))}
                   </tbody>

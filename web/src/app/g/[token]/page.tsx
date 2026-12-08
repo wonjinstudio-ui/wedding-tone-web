@@ -26,7 +26,7 @@ export default function GalleryPage() {
   const [onlyPicked, setOnlyPicked] = useState(false);
   const [open, setOpen] = useState<number | null>(null);
   const load = () => qc.invalidateQueries({ queryKey: key });
-  useEffect(() => { if (g) document.title = `${g.title} · 사진`; }, [g]);
+  useEffect(() => { document.title = g ? `${g.title} · 사진` : "사진 보기"; }, [g]);
 
   const list = useMemo(() => (g ? (onlyPicked ? g.photos.filter((p) => p.picked) : g.photos) : []), [g, onlyPicked]);
   const pickedN = g?.photos.filter((p) => p.picked).length ?? 0;
@@ -154,7 +154,7 @@ function PinForm({ token, onOk }: { token: string; onOk: () => void }) {
     <form onSubmit={submit} className="mx-auto mt-16 w-full max-w-[340px] rounded-[18px] bg-panel p-8 shadow-card">
       <h1 className="text-[24px] font-bold">사진 보기</h1>
       <p className="mt-2 text-sm text-text-2">작가님이 링크와 함께 보낸 비밀번호 4자리를 입력해 주세요.</p>
-      <Input value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 4))} inputMode="numeric" autoComplete="one-time-code"
+      <Input value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 4))} inputMode="numeric" maxLength={4} autoComplete="one-time-code"
         aria-label="비밀번호 4자리" className="mt-6 h-14 rounded-xl text-center text-[24px] tracking-[0.5em] tnum" autoFocus />
       {err && <p role="alert" className="mt-3 text-sm text-danger-fg">{err}</p>}
       <Button type="submit" className="mt-5 h-12 w-full rounded-xl text-[15px]" disabled={busy || pin.length !== 4}>
@@ -167,7 +167,8 @@ function PinForm({ token, onOk }: { token: string; onOk: () => void }) {
 function HeartButton({ on, onClick, className, disabled }: { on: boolean; onClick: () => void; className?: string; disabled?: boolean }) {
   return (
     <button onClick={onClick} aria-pressed={on} aria-label={on ? "하트 취소" : "하트"} aria-disabled={disabled || undefined}
-      className={cn("grid size-9 place-items-center rounded-full bg-black/40 text-white backdrop-blur-sm transition", !disabled && "hover:bg-black/55", className)}>
+      // 누른 하트는 흰 바탕 + 빨간 하트(흰 하트끼리는 눌렀는지 구분이 약했음, 2026-12-08 사용성 시험)
+      className={cn("grid size-9 place-items-center rounded-full backdrop-blur-sm transition", on ? "bg-white text-[oklch(60%_0.22_22)]" : "bg-black/40 text-white", !disabled && !on && "hover:bg-black/55", className)}>
       <Heart className={cn("size-[18px]", on && "fill-current")} />
     </button>
   );
@@ -180,7 +181,7 @@ function Viewer({ token, list, index, onIndex, onClose, onSave, locked }: {
 }) {
   const p = list[index];
   const [note, setNote] = useState(p.note);
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState<"idle" | "saving" | "saved">("idle");
   const typing = useRef(false);
   // 휴대폰: 옆으로 밀어 넘기기(가로로 50px 넘게, 세로보다 많이 움직였을 때만)
   const touch = useRef<{ x: number; y: number } | null>(null);
@@ -205,9 +206,18 @@ function Viewer({ token, list, index, onIndex, onClose, onSave, locked }: {
   }, [index, list.length, onClose, onIndex]);
   async function saveNote() {
     if (locked || note.trim() === p.note) return;
+    setSaved("saving");
     await onSave(p.name, { note: note.trim() });
-    setSaved(true);
+    setSaved("saved");
   }
+  // 쓰다가 1초 멈추면 저장(칸을 벗어나야만 저장돼 '저장됨'을 못 보고 넘어갔음, 2026-12-08)
+  const saveRef = useRef(saveNote);
+  useEffect(() => { saveRef.current = saveNote; });
+  useEffect(() => {
+    if (locked || note.trim() === p.note) return;
+    const t = setTimeout(() => { void saveRef.current(); }, 1000);
+    return () => clearTimeout(t);
+  }, [note, p.note, locked]);
   return (
     <div role="dialog" aria-modal="true" aria-label={p.name} className="fixed inset-0 z-50 flex flex-col bg-[oklch(0.16_0_0)] text-white">
       <div className="flex h-14 shrink-0 items-center justify-between px-3">
@@ -224,10 +234,10 @@ function Viewer({ token, list, index, onIndex, onClose, onSave, locked }: {
         <HeartButton on={p.picked} disabled={locked} onClick={() => onSave(p.name, { picked: !p.picked })} className="size-11 bg-white/10" />
         <textarea value={note} maxLength={500} rows={1} placeholder={locked ? "메모 없음" : "작가님께 메모 (예: 얼굴을 조금 밝게)"} readOnly={locked}
           onFocus={() => { typing.current = true; }} onBlur={() => { typing.current = false; saveNote(); }}
-          onChange={(e) => { setNote(e.target.value); setSaved(false); }}
+          onChange={(e) => { setNote(e.target.value); setSaved("idle"); }}
           className="min-h-11 min-w-0 flex-1 resize-none rounded-xl bg-white/10 px-3 py-2.5 text-sm text-white placeholder:text-white/45 focus:outline-none focus:ring-2 focus:ring-white/40" />
         <a href={galleryPhotoUrl(token, p.name, "full", true)} aria-label="이 사진 받기" className="grid size-11 place-items-center rounded-full bg-white/10 hover:bg-white/20"><Download className="size-5" /></a>
-        {saved && <span className="basis-full text-xs text-white/60">메모를 저장했어요</span>}
+        {saved !== "idle" && <span role="status" className="basis-full text-xs text-white/60">{saved === "saving" ? "메모 저장 중…" : "메모를 저장했어요 ✓"}</span>}
       </div>
     </div>
   );

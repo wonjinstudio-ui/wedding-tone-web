@@ -41,6 +41,12 @@ export function LoginForm() {
     } finally { setBusy(false); }
   }
 
+  // 가입 버튼이 왜 잠겼는지 한 줄로(2026-12-08 사용성 시험: 회색 버튼만 보여 이유를 몰랐음)
+  const why = mode !== "signup" ? ""
+    : !email ? (pw ? "이메일을 넣어 주세요" : "")
+    : pw.length < 8 ? `비밀번호를 8자 이상 넣어 주세요${pw ? ` (지금 ${pw.length}자)` : ""}`
+    : !agree ? "약관 동의에 체크해 주세요" : "";
+  const blocked = !email || pw.length < (mode === "signup" ? 8 : 1) || (mode === "signup" && !agree);
   return (
     <main className="grid min-h-screen bg-page text-text lg:grid-cols-2">
       {/* 왼쪽: 무엇을 해 주는 서비스인가 */}
@@ -76,7 +82,7 @@ export function LoginForm() {
         <ThemeToggle className="absolute right-5 top-5" />
         <div className="mx-auto w-full max-w-[380px]">
           <Logo className="mb-8 lg:hidden" />
-          <h2 className="text-[28px] font-bold tracking-[-0.02em]">{mode === "login" ? "다시 오신 걸 환영해요" : "시작하기"}</h2>
+          <h2 className="text-[28px] font-bold tracking-[-0.02em]">{mode === "login" ? "로그인" : "이메일로 가입하기"}</h2>
           <p className="mt-1.5 text-[14px] text-text-2">{COPY.trial} {COPY.noPay}</p>
 
           <div className="mt-7 space-y-2.5">
@@ -91,7 +97,7 @@ export function LoginForm() {
           </div>
 
           <p className="mt-3 text-center text-xs text-text-3">
-            계속하면 <Link href="/terms" className="underline underline-offset-2">이용 약관</Link>과{" "}
+            카카오·Google로 계속하면 <Link href="/terms" className="underline underline-offset-2">이용 약관</Link>과{" "}
             <Link href="/privacy" className="underline underline-offset-2">개인정보 처리방침</Link>에 동의하는 것으로 봐요.
           </p>
 
@@ -120,7 +126,8 @@ export function LoginForm() {
               </label>
             )}
             {err && <p role="alert" className="text-sm text-danger-fg">{err}</p>}
-            <Button type="submit" disabled={busy || !email || pw.length < (mode === "signup" ? 8 : 1) || (mode === "signup" && !agree)} className="h-[50px] w-full rounded-xl text-[15px]">
+            {why && <p className="text-[13px] text-text-3">{why}</p>}
+            <Button type="submit" disabled={blocked || busy} className="h-[50px] w-full rounded-xl text-[15px]">
               {busy ? "잠시만요…" : mode === "login" ? "로그인" : "가입하고 시작하기"}
             </Button>
           </form>

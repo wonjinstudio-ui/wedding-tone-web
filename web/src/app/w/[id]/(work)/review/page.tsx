@@ -189,7 +189,7 @@ export default function ReviewPage() {
       <section>
         <PanelLabel>골라 보기</PanelLabel>
         <ul className="-mx-2 mt-1.5">
-          {([["all", "전체"], ["mine", "직접 맞춘 사진"], ["excluded", "제외한 사진"]] as const).map(([k, label]) => (
+          {([["all", "전체"], ["mine", "직접 맞춤 · 따로 조정"], ["excluded", "제외한 사진"]] as const).map(([k, label]) => (
             <li key={k}>
               <button onClick={() => setFilter(k)} aria-pressed={filter === k}
                 className={cn("flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[13px] hover:bg-hover", filter === k ? "bg-raised font-medium text-text" : "text-text-2")}>
@@ -235,9 +235,9 @@ export default function ReviewPage() {
   const grid = (
     <div ref={scroller} className="h-full overflow-y-auto px-4 pb-6" tabIndex={-1}>
       {firstRow && (
-        <div className="sticky top-0 z-10 -mx-4 flex h-10 items-center gap-2 bg-canvas/90 px-4 text-[13px] font-semibold backdrop-blur-sm">
+        <div className="sticky top-0 z-10 -mx-4 flex h-10 items-center gap-2 bg-canvas/90 px-4 text-[13px] font-semibold text-on-canvas backdrop-blur-sm">
           <span aria-hidden className="size-2.5 rounded-full" style={{ background: zoneColor(firstRow.zone) }} />장면 {firstRow.zone + 1}
-          <span className="font-normal text-text-3 tnum">{(zones.find((z) => z.zone === firstRow.zone)?.n ?? 0).toLocaleString("ko-KR")}장</span>
+          <span className="font-normal text-on-canvas-2 tnum">{(zones.find((z) => z.zone === firstRow.zone)?.n ?? 0).toLocaleString("ko-KR")}장</span>
         </div>
       )}
       <div style={{ height: v.getTotalSize(), position: "relative", marginTop: -HEADER }}>
@@ -246,9 +246,9 @@ export default function ReviewPage() {
           return (
             <div key={vi.key} className="absolute left-0 w-full" style={{ top: vi.start, height: vi.size }}>
               {r.kind === "head" ? (
-                <div className="flex h-full items-end gap-2 pb-2 text-[13px] font-semibold">
+                <div className="flex h-full items-end gap-2 pb-2 text-[13px] font-semibold text-on-canvas">
                   <span aria-hidden className="size-2.5 rounded-full" style={{ background: zoneColor(r.zone) }} />장면 {r.zone + 1}
-                  <span className="font-normal text-text-3 tnum">{r.n.toLocaleString("ko-KR")}장</span>
+                  <span className="font-normal text-on-canvas-2 tnum">{r.n.toLocaleString("ko-KR")}장</span>
                 </div>
               ) : (
                 <div className="flex" style={{ gap: GAP }}>
@@ -281,7 +281,7 @@ export default function ReviewPage() {
         })}
       </div>
       {!flat.length && pq.data && (
-        <p className="pt-16 text-center text-sm text-text-3">{filter === "excluded" ? "제외한 사진이 없어요." : filter === "mine" ? "직접 맞춘 사진이 없어요." : "사진이 없어요."}</p>
+        <p className="pt-16 text-center text-sm text-on-canvas-2">{filter === "excluded" ? "제외한 사진이 없어요." : filter === "mine" ? "직접 맞추거나 따로 조정한 사진이 없어요." : "사진이 없어요."}</p>
       )}
     </div>
   );

@@ -28,6 +28,8 @@
   --color-review-yellow: oklch(86% 0.16 95);
   --color-review-red: oklch(66% 0.21 28);
   --color-canvas: var(--canvas);
+  --color-on-canvas: var(--on-canvas);
+  --color-on-canvas-2: var(--on-canvas-2);
 
   /* shadcn 변수 → 우리 토큰 */
   --color-background: var(--bg);
@@ -90,6 +92,7 @@
   --success-fg: oklch(50% 0.13 150);
   --warn-fg: oklch(55% 0.12 70);
   --canvas: oklch(92% 0 0);           /* 사진 뒤 바탕 기본(라이트) */
+  --on-canvas: oklch(20% 0 0); --on-canvas-2: oklch(42% 0 0);   /* 사진 뒤 바탕 위 글씨 */
   --z1: oklch(64% 0.15 70); --z2: oklch(54% 0.15 30); --z3: oklch(52% 0.11 245);
   --z4: oklch(60% 0.09 165); --z5: oklch(56% 0.12 300); --z6: oklch(66% 0.12 100);
   --card-shadow: 0 1px 2px oklch(0% 0 0 / 0.04), 0 10px 30px -12px oklch(0% 0 0 / 0.14);
@@ -116,6 +119,7 @@
   --success-fg: oklch(74% 0.14 150);
   --warn-fg: oklch(82% 0.14 80);
   --canvas: oklch(27% 0 0);           /* 사진 뒤 바탕 기본(다크) */
+  --on-canvas: oklch(96% 0 0); --on-canvas-2: oklch(76% 0 0);
   --z1: oklch(78% 0.15 70); --z2: oklch(68% 0.15 30); --z3: oklch(66% 0.11 245);
   --z4: oklch(77% 0.08 165); --z5: oklch(70% 0.12 300); --z6: oklch(82% 0.12 100);
   --card-shadow: 0 0 0 1px var(--line);
@@ -123,9 +127,10 @@
 }
 
 /* 사진 뒤 바탕: 작가가 고르면 모드와 상관없이 그 값(고르지 않으면 위 기본값) */
-[data-canvas="dark"] { --canvas: oklch(27% 0 0); }
-[data-canvas="mid"] { --canvas: oklch(56.5% 0 0); }
-[data-canvas="light"] { --canvas: oklch(92% 0 0); }
+/* 바탕 위 글씨(장면 제목 등)도 바탕을 따라감 — 다크 모드 + 밝은 바탕에서 제목이 안 보였음(2026-12-08 사용성 시험 A5) */
+[data-canvas="dark"] { --canvas: oklch(27% 0 0); --on-canvas: oklch(96% 0 0); --on-canvas-2: oklch(76% 0 0); }
+[data-canvas="mid"] { --canvas: oklch(56.5% 0 0); --on-canvas: oklch(12% 0 0); --on-canvas-2: oklch(24% 0 0); }
+[data-canvas="light"] { --canvas: oklch(92% 0 0); --on-canvas: oklch(20% 0 0); --on-canvas-2: oklch(42% 0 0); }
 
 @layer base {
   * { @apply border-line outline-ring/50; }

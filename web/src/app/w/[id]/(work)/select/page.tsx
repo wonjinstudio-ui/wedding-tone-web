@@ -118,7 +118,7 @@ export default function SelectPage() {
         </div>
       ))}
       {it && !it.best && (
-        <div className="grid place-items-center bg-canvas p-8 text-center text-sm text-text-3">같은 연사의 다른 사진이 없어요.<br />이 사진만 보고 판단해 주세요.</div>
+        <div className="grid place-items-center bg-canvas p-8 text-center text-sm text-on-canvas-2">같은 연사의 다른 사진이 없어요.<br />이 사진만 보고 판단해 주세요.</div>
       )}
     </section>
   );
