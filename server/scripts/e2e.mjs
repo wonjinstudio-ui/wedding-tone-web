@@ -1,5 +1,6 @@
 // 처음부터 끝까지 시험: API 서버(+워커+엔진 API가 떠 있어야 함)에 실제 사진 폴더를 올려 ZIP까지 받는다.
 // node scripts/e2e.mjs <API 주소> <JPG 폴더(2400px·EXIF 포함)>
+// KEEP=1이면 끝에 결혼식을 지우지 않고 남김(화면 확인용). 신랑·신부 링크·셀렉·작가 현황까지(2026-12-09)
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -60,10 +61,35 @@ const img = await api('POST', `/api/weddings/${wid}/photos/${fx.items[0].id}/ren
 log(`미리보기 ${img.length >> 10}KB (${Date.now() - t}ms, API 서버 거쳐서)`);
 const lr = await wait(wid, (await api('POST', `/api/weddings/${wid}/learn`)).job, '학습');
 log('학습 결과', JSON.stringify(lr));
-const exJob = (await api('POST', `/api/weddings/${wid}/export`, { look: 'clear_morning' })).job;
+const exJob = (await api('POST', `/api/weddings/${wid}/export`, {})).job;   // 필터는 뺌(2026-12-09)
 const ex = await wait(wid, exJob, '내보내기');
 const zip = await api('GET', `/api/weddings/${wid}/download/${exJob}`);
 log(`다운로드 ZIP ${(zip.length / 1e6).toFixed(1)}MB, ${ex.photos}장 (첫 바이트 ${zip.subarray(0, 2).toString()})`);
-const del = (await api('DELETE', `/api/weddings/${wid}`)).job;
-log('삭제 요청', del);
-console.log(JSON.stringify({ wid, photos: ex.photos, zipBytes: zip.length, uploaded: targets.length }));
+// 신랑·신부 링크 → 비밀번호 → 하트 → 다 골랐어요, 작가 현황(연 시각·고른 장수)과 목록 줄
+const status = async () => {
+  const s = await api('GET', `/api/weddings/${wid}/share`);
+  const row = (await api('GET', '/api/weddings')).weddings.find((x) => x.id === wid);
+  return `연 시각 ${s.opened_at ? '있음' : '없음'} · 고른 ${s.picked}/${s.limit} · 다 골랐어요 ${s.submitted_at ? '있음' : '없음'} · 목록 줄 share_open=${row.share_open} picked=${row.share_picked}`;
+};
+const sh = (await api('POST', `/api/weddings/${wid}/share`, { limit: 5 })).share;
+const gt = sh.url.split('/g/')[1];
+log('링크 만듦 →', await status());
+const un = await fetch(`${base}/api/g/${gt}/unlock`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin: sh.pin }) });
+if (!un.ok) throw new Error(`비밀번호 ${un.status}`);
+const G = { Cookie: un.headers.get('set-cookie').split(';')[0] };
+const gal = await (await fetch(`${base}/api/g/${gt}`, { headers: G })).json();
+log(`신랑·신부 갤러리 ${gal.photos.length}장 →`, await status());
+for (const ph of gal.photos.slice(0, 3)) {
+  const r = await fetch(`${base}/api/g/${gt}/picks/${encodeURIComponent(ph.name)}`, { method: 'PUT', headers: { ...G, 'Content-Type': 'application/json' }, body: JSON.stringify({ picked: true, note: ph === gal.photos[0] ? '얼굴 조금 밝게' : '' }) });
+  if (!r.ok) throw new Error(`하트 ${r.status}`);
+}
+log('하트 3장 →', await status());
+if (!(await fetch(`${base}/api/g/${gt}/submit`, { method: 'POST', headers: G })).ok) throw new Error('다 골랐어요 실패');
+log('다 골랐어요 →', await status());
+if (process.env.KEEP === '1') {
+  console.log(JSON.stringify({ wid, email, photos: ex.photos, zipBytes: zip.length, uploaded: targets.length, gallery: gt }));
+} else {
+  const del = (await api('DELETE', `/api/weddings/${wid}`)).job;
+  log('삭제 요청', del);
+  console.log(JSON.stringify({ wid, photos: ex.photos, zipBytes: zip.length, uploaded: targets.length }));
+}
