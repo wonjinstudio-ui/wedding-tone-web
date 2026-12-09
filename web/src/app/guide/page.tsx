@@ -14,7 +14,7 @@ import { GUIDE_FAQ } from "@/content/faq";
 const TOC: [string, string, string, boolean?][] = [
   ["overview", "·", "한눈에 보기"], ["names", "★", "꼭 먼저: 파일 이름", true],
   ["s1", "1", "업로드"], ["s2", "2", "사진 분석"], ["s3", "3", "기준 사진"], ["s4", "4", "직접 맞추기"],
-  ["s5", "5", "전체 확인"], ["s6", "6", "필터"], ["s7", "7", "다운로드"], ["s8", "8", "신랑·신부 셀렉"],
+  ["s5", "5", "전체 확인"], ["s6", "6", "다운로드"], ["s7", "7", "신랑·신부 셀렉"],
   ["lr", "★", "셀렉 사진 원본 찾기", true], ["faq", "?", "자주 묻는 질문"],
 ];
 
@@ -23,8 +23,7 @@ const FLOW: [string, string, string, string, string][] = [
   ["s3", "2·3", "기준 사진", "장면마다 한 장 보정", "장면당 1~2분"],
   ["s4", "4", "직접 맞추기", "40장 밝기·색만", "약 5분"],
   ["s5", "5", "전체 확인", "훑어보고 제외하기", "약 3분"],
-  ["s6", "6", "필터", "색감 고르기", "1분"],
-  ["s7", "7·8", "다운로드·셀렉", "받고, 신랑·신부에게 보내기", "1분"],
+  ["s6", "6·7", "다운로드·셀렉", "받고, 신랑·신부에게 보내기", "1분"],
 ];
 
 // 노란 강조(★ 상자) — 무채색 규칙 밖의 강조색
@@ -212,7 +211,7 @@ export default function GuidePage() {
               </div>
               <div className="relative">
                 <div className={MINI}>
-                  <MiniBar tabs={["업로드", "기준 사진", "직접 맞추기", "전체 확인", "필터", "다운로드"]} on={1} />
+                  <MiniBar tabs={["업로드", "기준 사진", "직접 맞추기", "전체 확인", "다운로드"]} on={1} />
                   <div className="grid h-[230px] grid-cols-[96px_1fr_104px]">
                     <div className="border-r border-white/15 p-2">
                       {[["oklch(0.8 0.1 75)", "신부 대기실 ✓"], ["oklch(0.75 0.11 255)", "본식 홀"], ["oklch(0.77 0.1 320)", "폐백·연회"], ["oklch(0.8 0.1 160)", "야외 스냅"]].map(([c, n], i) => (
@@ -282,7 +281,7 @@ export default function GuidePage() {
                 <Tip>마음에 안 드는 사진을 누르면 오른쪽 <b>이 사진만 따로 조정</b>에서 고칠 수 있어요. 다른 사진에는 영향이 없어요.</Tip>
               </div>
               <div className={MINI}>
-                <MiniBar tabs={["직접 맞추기", "전체 확인", "필터"]} on={1} />
+                <MiniBar tabs={["직접 맞추기", "전체 확인", "다운로드"]} on={1} />
                 <div className="px-2 pt-2 font-bold">● 본식 홀 <span className="font-normal text-white/55">512장</span></div>
                 <div className="grid grid-cols-4 gap-1 p-2">
                   {([[5, "맞춤"], [3, "기준"], [2], [6, "흔들림?"], [4, "맞춤"], [7], [8, "제외됨"], [9]] as [number, string?][]).map(([s, b]) => (
@@ -296,13 +295,8 @@ export default function GuidePage() {
             </Two>
           </Section>
 
-          {/* 6 필터 */}
-          <Section id="s6" step="6단계" title="필터: 고객에게 보낼 색감 고르기">
-            <Body>&apos;봄날 필름&apos;, &apos;몽환 글로우&apos;처럼 준비된 색감 중 하나를 고르고 세기를 조절해요. 색감 없이 톤만 맞춘 결과를 원하면 <b>필터 없음</b>을 고르세요. <K>↑</K><K>↓</K>로 넘겨 보며 비교할 수 있어요.</Body>
-          </Section>
-
-          {/* 7 다운로드 */}
-          <Section id="s7" step="7단계" title="다운로드: 결제는 받을 때만">
+          {/* 6 다운로드 (2026-12-09 필터 단계를 뺌) */}
+          <Section id="s6" step="6단계" title="다운로드: 결제는 받을 때만">
             <Two>
               <Steps items={[
                 ["보정 전후를 마지막으로 확인해요."],
@@ -315,8 +309,8 @@ export default function GuidePage() {
             </Two>
           </Section>
 
-          {/* 8 신랑·신부 셀렉 */}
-          <Section id="s8" step="8단계" title="신랑·신부 셀렉: 링크 하나로 고르게 하기">
+          {/* 7 신랑·신부 셀렉 */}
+          <Section id="s7" step="7단계" title="신랑·신부 셀렉: 링크 하나로 고르게 하기">
             <Two>
               <div>
                 <Steps items={[

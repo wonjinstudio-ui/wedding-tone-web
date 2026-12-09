@@ -22,7 +22,6 @@ export const STEPS = [
   { key: "reference", label: "기준 사진", match: ["reference"] },
   { key: "fixes", label: "직접 맞추기", match: ["fixes"] },
   { key: "review", label: "전체 확인", match: ["review", "select"] },
-  { key: "filter", label: "필터", match: ["filter"] },
   { key: "download", label: "다운로드", match: ["download"] },
 ] as const;
 type StepKey = (typeof STEPS)[number]["key"];
@@ -50,7 +49,7 @@ function doneOf(w: Wedding | undefined): Record<StepKey, boolean> {
   const refs = !!p && p.zones > 0 && p.references_saved >= p.zones;
   return {
     upload: prepared, reference: refs, fixes: refs && !!p && p.fix_done >= p.fix_total,
-    review: !!p?.learned, filter: w?.stage === "exporting" || w?.stage === "exported", download: w?.stage === "exported",
+    review: !!p?.learned, download: w?.stage === "exported",
   };
 }
 
@@ -82,7 +81,7 @@ export function StepTrail({ id, wedding }: { id: string; wedding: Wedding | unde
 
 const NextSlot = createContext<HTMLElement | null>(null);
 
-/** 각 화면이 위 막대 오른쪽 끝에 주 버튼("다음: 필터 고르기 →" 등)을 넣을 때 */
+/** 각 화면이 위 막대 오른쪽 끝에 주 버튼("다음: 다운로드 →" 등)을 넣을 때 */
 export function WorkNext({ children }: { children: React.ReactNode }) {
   const el = useContext(NextSlot);
   return el ? createPortal(children, el) : null;
@@ -228,7 +227,7 @@ export function WorkLayout({ left, toolbar, center, right, strip, status }: {
   );
 }
 
-/** 분석이 끝나기 전에 기준 사진~필터 주소로 들어왔을 때(2026-11-24 페르소나 4차: '0 / 0' 빈 화면) */
+/** 분석이 끝나기 전에 기준 사진~전체 확인 주소로 들어왔을 때(2026-11-24 페르소나 4차: '0 / 0' 빈 화면) */
 function NotReady({ id, stage }: { id: string; stage: string }) {
   const where = stage === "uploading" ? { href: `/w/${id}/upload`, label: "업로드 화면으로", text: "사진을 다 올리고 분석을 시작하면 열려요." }
     : { href: `/w/${id}/processing`, label: "분석 화면으로", text: stage === "analyze_failed" ? "사진 분석에 실패했어요. 분석 화면에서 다시 시도해 주세요." : "사진을 분석하는 중이에요. 끝나면 열려요." };

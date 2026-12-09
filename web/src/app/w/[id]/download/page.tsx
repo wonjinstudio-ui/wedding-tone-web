@@ -10,10 +10,10 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Bar } from "@/components/app/bits";
 import { OuterShell } from "@/components/app/outer-shell";
-import { api, ApiError, COPY, fmt, renderUrl, type LookSpec, type Photo } from "@/lib/api";
+import { api, ApiError, COPY, fmt, renderUrl, type Photo } from "@/lib/api";
+import { etaText, remainingMin } from "@/lib/eta";
 import { cn } from "@/lib/utils";
-import { lookSpec, SKIN_TONES, useAccountPrefs, useMe, useWedding } from "@/lib/hooks";
-import { usePreview } from "@/lib/preview";
+import { useMe, useWedding } from "@/lib/hooks";
 import { lightroomNames, notesList } from "@/lib/select-copy";
 import { useConfirm } from "@/components/app/confirm";
 import { StepTrail } from "@/components/app/work-shell";
@@ -26,9 +26,6 @@ export default function DownloadPage() {
   const wq = useWedding(id);
   const linkOnly = wq.data?.wedding.stage === "link_only";   // 보관 기간이 끝나 원본·결과는 지우고 신랑·신부 링크만 남은 결혼식
   const zq = useQuery({ queryKey: ["zones", id], queryFn: () => api.zones(id), enabled: !!wq.data && !linkOnly });
-  const lq = useQuery({ queryKey: ["looks"], queryFn: api.looks });
-  const { look, lookAdj, skin } = useAccountPrefs();
-  const spec = lookSpec(look, lookAdj, skin);
   const [busy, setBusy] = useState(false);
   const [needPay, setNeedPay] = useState(false);
   const [plan, setPlan] = useState<"wedding" | "month">("wedding");
@@ -41,9 +38,6 @@ export default function DownloadPage() {
   const running = exportJob && ["queued", "running"].includes(exportJob.state);
   const done = !!doneJob;
   const stopped = exportJob?.state === "canceled";
-  const skinName = skin ? SKIN_TONES.find((t) => t.key === skin.key)?.name : undefined;
-  const filterName = look ? (lq.data?.find((l) => l.key === look)?.name ?? look) + (lookAdj?.[look] ? " · 조정함" : "") : skinName ? "" : "필터 없음";
-  const lookName = [filterName, skinName].filter(Boolean).join(" + ");
   const freeLeft = me.data?.user.free_weddings_left ?? 0;
   const subActive = !!wq.data?.sub_until;
   const willUseFree = !w?.paid && !subActive && freeLeft > 0;
@@ -66,7 +60,7 @@ export default function DownloadPage() {
   async function start() {
     setBusy(true);
     try {
-      await api.exportZip(id, spec, lookName);
+      await api.exportZip(id, null);   // 2026-12-09 필터·피부 톤을 뺌(서버도 보정만 만듦)
       await qc.invalidateQueries({ queryKey: ["wedding", id] });
       await qc.invalidateQueries({ queryKey: ["me"] });
     } catch (x) {
@@ -110,8 +104,8 @@ export default function DownloadPage() {
             <figure>
               <ReactCompareSlider key={pid} className="relative overflow-hidden rounded-[14px] bg-raised" style={{ aspectRatio: "3 / 2" }}
                 itemOne={<ReactCompareSliderImage src={renderUrl(id, pid, { mode: "before", edge: 1200 })} alt="보정 전" />}
-                itemTwo={<After id={id} pid={pid} spec={spec} />} />
-              <figcaption className="mt-2 flex justify-between text-xs text-text-3"><span>← 보정 전</span><span>보정 후 · {lookName} →</span></figcaption>
+                itemTwo={<ReactCompareSliderImage src={renderUrl(id, pid, { mode: "learn", edge: 1200 })} alt="보정 후" />} />
+              <figcaption className="mt-2 flex justify-between text-xs text-text-3"><span>← 보정 전</span><span>보정 후 →</span></figcaption>
             </figure>
           ) : <div className="rounded-[14px] bg-raised" style={{ aspectRatio: "3 / 2" }} />}
           {refs.length > 1 && (
@@ -130,7 +124,6 @@ export default function DownloadPage() {
         <aside className="h-fit rounded-[18px] bg-panel p-6 shadow-card lg:sticky lg:top-[84px]">
           <dl className="text-sm">
             <Row k="사진" v={w?.progress ? <>{fmt.n(w.progress.photos - excluded)}장{excluded > 0 && <span className="font-normal text-text-3"> (제외한 {fmt.n(excluded)}장 빼고)</span>}</> : "-"} />
-            <Row k="필터" v={lookName} />
             <Row k="파일" v="긴 변 2400px JPG" />
             <Row k="파일 이름" v="원본 이름·촬영 날짜 그대로" />
             <Row k="다시 받기" v={w ? `${fmt.date(w.delete_at)}까지` : "-"} last />
@@ -144,6 +137,9 @@ export default function DownloadPage() {
                   <span className="text-right text-text-2">{exportJob.state === "queued" ? "차례를 기다리는 중 · 먼저 맡긴 작업이 끝나면 시작해요" : exportJob.message}</span>
                 </div>
                 <Bar value={exportJob.progress} className="mt-3" />
+                {exportJob.state === "running" && (
+                  <p className="mt-2 text-sm text-text-2 tnum" aria-live="polite">{etaText(remainingMin(exportJob.progress, exportJob.elapsed_s))}</p>
+                )}
                 <p className="mt-4 text-sm text-text-2">{COPY.leave}</p>
                 <button className="mt-5 text-sm text-text-2 underline underline-offset-4 hover:text-text"
                   onClick={async () => {
@@ -165,16 +161,11 @@ export default function DownloadPage() {
                   다운로드 (ZIP{doneJob.result && typeof doneJob.result.bytes === "number" && doneJob.result.bytes >= 1e6 ? ` · ${fmt.n(Math.round(doneJob.result.bytes / 1e6))}MB` : ""})
                 </Button>
                 <p className="mt-3 text-center text-[13px] text-text-2">{doneJob.look_name ? `${withRo(doneJob.look_name)} 만든 파일이에요. ` : ""}{w && `${fmt.date(w.delete_at)}까지 다시 받을 수 있어요.`}</p>
-                {doneJob.look_name !== lookName ? (
-                  // 필터 화면에서 다른 필터를 고르고 돌아온 경우(예전 작업은 이름 기록이 없어 늘 보임): 고른 필터 이름을 적은 버튼으로 다시 만들기
-                  <>
-                    <Button variant="secondary" className="mt-5 h-11 w-full rounded-xl text-[14px]" onClick={start} disabled={busy}>
-                      {busy ? <Loader2 className="animate-spin" /> : null}{withRo(lookName)} 다시 만들기
-                    </Button>
-                    <Link className="mt-3 inline-block text-sm text-text-2 underline underline-offset-4 hover:text-text" href={`/w/${id}/filter`}>다른 필터 고르기</Link>
-                  </>
-                ) : (
-                  <Link className="mt-5 inline-block text-sm text-text-2 underline underline-offset-4 hover:text-text" href={`/w/${id}/filter`}>필터를 바꿔 다시 만들기</Link>
+                {doneJob.look_name && (
+                  // 필터를 빼기 전(2026-12-09)에 필터를 넣어 만든 파일: 보정만 한 파일로 다시 만들 수 있게
+                  <Button variant="secondary" className="mt-5 h-11 w-full rounded-xl text-[14px]" onClick={start} disabled={busy}>
+                    {busy ? <Loader2 className="animate-spin" /> : null}필터 없이 다시 만들기
+                  </Button>
                 )}
                 {/* 다음 할 일이 화면 아래(스크롤해야 보임)에 있어 놓치기 쉬웠음 → 바로 가는 안내(2026-12-08 사용성 시험) */}
                 <button type="button" onClick={() => document.getElementById("share")?.scrollIntoView({ behavior: "smooth", block: "start" })}
@@ -332,7 +323,7 @@ function ShareSection({ id, title, linkOnly }: { id: string; title: string; link
         <h2 className="text-[18px] font-bold">신랑·신부에게 보내기</h2>
         <p className="mt-1.5 text-sm leading-relaxed text-text-2">{COPY.share}</p>
         {!d.ready ? (
-          <p className="mt-5 rounded-xl bg-raised px-4 py-3 text-sm text-text-2">신랑·신부 링크 사진은 다운로드 파일을 만들 때 같이 만들어져요. 필터를 바꿔 다시 만들면 링크 사진도 그 사진으로 바뀌어요.</p>
+          <p className="mt-5 rounded-xl bg-raised px-4 py-3 text-sm text-text-2">신랑·신부 링크 사진은 다운로드 파일을 만들 때 같이 만들어져요. 다시 만들면 링크 사진도 새 사진으로 바뀌어요.</p>
         ) : !s ? (
           <div className="mt-5 space-y-4">
             {limitField}
@@ -463,10 +454,4 @@ function Row({ k, v, last }: { k: string; v: React.ReactNode; last?: boolean }) 
   );
 }
 
-/** 보정 후 그림: 조정한 필터도 보이도록 POST 미리보기(오기 전엔 이름만으로 그린 그림) */
-function After({ id, pid, spec }: { id: string; pid: number; spec: LookSpec }) {
-  const adjusted = !!spec && typeof spec === "object";
-  const { url } = usePreview(id, adjusted ? pid : null, { mode: "learn", edge: 1200, look: spec });
-  const plain = renderUrl(id, pid, { mode: "learn", edge: 1200, look: typeof spec === "string" ? spec : adjusted ? spec.base : null });
-  return <ReactCompareSliderImage src={(adjusted && url) || plain} alt="보정 후" />;
-}
+

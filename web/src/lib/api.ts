@@ -27,6 +27,7 @@ export type JobView = {
   id: string; kind: "prepare" | "learn" | "export" | "delete"; state: "queued" | "running" | "done" | "failed" | "canceled";
   progress: number; message: string | null; result: Record<string, unknown> | null; error: string | null;
   created_at: string; finished_at: string | null;
+  elapsed_s?: number | null;   // 진행 중이면 시작한 뒤 지난 초(서버 시계) — 남은 시간 계산(lib/eta.ts)
   look_name?: string | null;   // 내보내기: 만들 때 고른 필터 이름(ZIP 이름에도 들어감)
 };
 export type Stage = "uploading" | "analyzing" | "analyze_failed" | "editing" | "learning" | "exporting" | "exported" | "link_only" | "deleting";

@@ -253,8 +253,8 @@ async function exportJob(ctx, req, res, { id }) {
   // 학습 뒤에 기준 컷을 다시 고치면 엔진이 옮긴 값을 지움 → 작업 기록만 보면 '학습 완료'라 내보내기가 실패하던 문제(2026-11-23)
   const st = await engine(ctx, 'GET', `/v1/weddings/${w.id}/status`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   if (st && st.learned === false) throw new HttpError(409, "기준 사진을 고친 뒤에는 다시 적용해야 해요. 직접 맞추기 화면에서 '나머지 사진에 적용'을 눌러 주세요", { need: 'learn' });
-  const look = b.look ?? null;
-  if (look !== null && typeof look !== 'string' && typeof look !== 'object') throw new HttpError(400, 'look은 필터 이름이나 필터 JSON');
+  // 2026-12-09: 필터·피부 톤을 뺌(필터가 사진 한 장 시간의 약 3/4: 1,588장 10분 → 29~38분). 예전 화면이 보내도 무시하고 보정만.
+  // 엔진(looks)은 그대로 두어 나중에 다시 켤 수 있게
   // 다운로드 권한: 이미 결제/체험 사용 → 통과, 월 무제한 기간이면 이 결혼식을 무제한으로, 체험이 남았으면 이 결혼식에 사용,
   // 아니면 결제 필요(402). 월 무제한을 체험보다 먼저 써서 무료 1건이 남아 있게 함
   if (!w.paid) {
@@ -270,9 +270,7 @@ async function exportJob(ctx, req, res, { id }) {
     if (!used) throw new HttpError(402, '결제가 필요해요', { price_krw: ctx.cfg.pricePerWeddingKrw, sub_krw: ctx.cfg.subscriptionKrw });
   }
   const edge = Math.min(2400, Math.max(800, Number(b.edge) || 2400));
-  // 화면에 보이는 필터 이름(ZIP 이름·'이전 ZIP' 표시용, 7차: 필터를 바꿔 두 번 받으면 이름이 같았음)
-  const lookName = typeof b.look_name === 'string' ? b.look_name.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '').trim().slice(0, 40) : '';
-  send(res, 202, { job: submitJob(ctx.db, w.id, 'export', { look, look_name: lookName || null, user: u.id, edge, quality: 92 }) });
+  send(res, 202, { job: submitJob(ctx.db, w.id, 'export', { look: null, look_name: null, user: u.id, edge, quality: 92 }) });
 }
 
 function jobGet(ctx, req, res, { id, jobId }) {

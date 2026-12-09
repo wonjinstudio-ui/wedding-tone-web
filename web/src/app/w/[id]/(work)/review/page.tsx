@@ -376,7 +376,7 @@ export default function ReviewPage() {
   return (
     <DesktopOnly>
       <WorkNext>
-        <Button className="h-8 rounded-lg px-3.5 text-[13px]" render={<Link href={`/w/${id}/filter`} />} nativeButton={false}>다음: 필터 고르기 →</Button>
+        <Button className="h-8 rounded-lg px-3.5 text-[13px]" render={<Link href={`/w/${id}/download`} />} nativeButton={false}>다음: 다운로드 →</Button>
       </WorkNext>
       <WorkLayout left={left} toolbar={toolbar} center={center} right={right} status={status} />
     </DesktopOnly>

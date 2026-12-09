@@ -150,7 +150,14 @@ export function jobView(r) {
     // 워커의 자세한 오류(파이썬 추적 정보)는 작가에게 보이지 않게 첫 줄만
     error: r.error ? String(r.error).split('\n')[0] : null,
     created_at: r.created_at, finished_at: r.finished_at,
+    elapsed_s: elapsedS(r),
   };
+}
+
+// 진행 중인 작업이 시작한 뒤 지난 초(서버 시계). 화면이 남은 시간을 계산함(2026-12-09)
+function elapsedS(r) {
+  const t = r.state === 'running' && r.started_at ? Date.parse(r.started_at) : NaN;
+  return Number.isFinite(t) ? Math.max(0, Math.round((Date.now() - t) / 1000)) : null;
 }
 
 export function activeJob(db, weddingId) {

@@ -242,14 +242,15 @@ test('작업 흐름: 분석 → 보정 화면 중계 → 학습 → 체험으로
   assert.equal(r.status, 200); assert.equal(r.body.toString(), 'PK-zip');
   assert.match(r.headers.get('content-disposition'), /attachment/);
   assert.equal((await call('GET', `/api/weddings/${wid}/download/${ex}`, { token: B })).status, 404);
-  // 필터를 바꿔 다시 만들다 멈춰도 먼저 만든 ZIP은 그대로(7차), ZIP 이름에 필터 이름
+  // 다시 만들다 멈춰도 먼저 만든 ZIP은 그대로(7차). 필터는 뺐으니(2026-12-09) 예전 화면이 필터를 보내도 보정만
   r = await call('POST', `/api/weddings/${wid}/export`, { token: A, json: { look: 'clear_morning', look_name: '맑은 아침' } });
   assert.equal(r.status, 202);
+  assert.deepEqual((({ look, look_name }) => ({ look, look_name }))(JSON.parse(app.ctx.db.jobs.get('SELECT params FROM jobs WHERE id=?', r.body.job).params)), { look: null, look_name: null });
   assert.equal((await call('POST', `/api/weddings/${wid}/jobs/${r.body.job}/cancel`, { token: A })).status < 300, true);
   r = await call('GET', `/api/weddings/${wid}`, { token: A });
   assert.equal(r.body.wedding.stage, 'exported');
   assert.equal(r.body.wedding.job.id, ex);
-  assert.equal(r.body.jobs.find((j) => j.kind === 'export').look_name, '맑은 아침');
+  assert.equal(r.body.jobs.find((j) => j.kind === 'export').look_name, null);
   assert.equal((await call('GET', `/api/weddings/${wid}/download/${ex}`, { token: A })).status, 200);
 });
 
