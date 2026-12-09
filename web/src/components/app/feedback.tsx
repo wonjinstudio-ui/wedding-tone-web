@@ -38,9 +38,9 @@ export function FeedbackButton({ weddingId, className, compact = false }: { wedd
 
   return (
     <>
-      <button type="button" onClick={() => change(true)} aria-label={compact ? "의견 보내기" : undefined} title="의견 보내기"
+      <button type="button" onClick={() => change(true)} aria-label="의견 보내기" title="의견 보내기"
         className={cn("flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2 text-[13px] text-text-2 hover:bg-hover hover:text-text", className)}>
-        <MessageSquare aria-hidden className="size-4" /> <span className={compact ? "hidden xl:inline" : undefined}>의견 보내기</span>
+        <MessageSquare aria-hidden className="size-4" /> <span className={compact ? "hidden xl:inline" : "hidden sm:inline"}>의견 보내기</span>
       </button>
       <Dialog open={open} onOpenChange={change}>
         <DialogContent className="rounded-xl bg-panel p-5 text-text sm:max-w-md">

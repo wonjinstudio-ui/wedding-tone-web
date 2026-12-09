@@ -4,7 +4,9 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { Check } from "lucide-react";
+import { Check, CircleCheck, Heart, MailOpen, Send } from "lucide-react";
+
+const STEP_ICON = [Send, MailOpen, Heart, CircleCheck];
 import { OuterShell } from "@/components/app/outer-shell";
 import { ShareSection } from "@/components/app/share-section";
 import { api, fmt, type ShareInfo } from "@/lib/api";
@@ -59,7 +61,7 @@ function Status({ d }: { d: ShareInfo }) {
               className={cn("flex items-center gap-2.5 rounded-xl px-3.5 py-3 text-sm", now ? "bg-primary text-primary-foreground" : done ? "bg-raised text-text" : "bg-raised/50 text-text-3")}>
               <span className={cn("grid size-6 shrink-0 place-items-center rounded-full text-[12px] font-semibold tnum",
                 now ? "bg-primary-foreground/20" : done ? "bg-success-fg/15 text-success-fg" : "bg-raised")}>
-                {done ? <Check className="size-3.5" /> : i + 1}
+                {done ? <Check className="size-3.5" /> : (() => { const I = STEP_ICON[i]; return <I className="size-3.5" aria-hidden />; })()}
               </span>
               <span className="font-medium">{label}</span>
             </li>

@@ -4,7 +4,7 @@
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Image as ImageIcon, Loader2, SlidersHorizontal } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
@@ -231,7 +231,7 @@ export default function FixesPage() {
     <div className="flex h-full flex-col">
       <div className="flex-1 space-y-5 overflow-y-auto p-4">
         <div className="flex items-baseline justify-between">
-          <PanelLabel>{finished ? "직접 맞추기" : "이 사진"}</PanelLabel>
+          <PanelLabel icon={finished ? SlidersHorizontal : ImageIcon}>{finished ? "직접 맞추기" : "이 사진"}</PanelLabel>
           <span className="text-[13px] tnum text-text-2">{finished ? `${doneN} / ${items.length}장 맞춤` : `${i + 1} / ${items.length}`}</span>
         </div>
         {it && !finished && (

@@ -2,6 +2,7 @@
 // 계정: 내 정보 + 계정 삭제(탈퇴). 2026-11-24 — 개인정보 처리방침의 '탈퇴' 권리를 화면에서 바로 쓸 수 있게
 import Link from "next/link";
 import { useState } from "react";
+import { History as HistoryIcon, Trash2 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -47,7 +48,7 @@ export default function AccountPage() {
         </p>
 
         <section className="mt-14 rounded-[18px] bg-panel p-6 shadow-card">
-          <h2 className="text-md font-semibold">계정 삭제</h2>
+          <h2 className="flex items-center gap-2 text-md font-semibold"><Trash2 className="size-4 text-text-2" aria-hidden />계정 삭제</h2>
           <p className="mt-2 text-sm text-text-2">
             계정을 지우면 올린 사진, 만든 결과(ZIP), 내 필터와 설정이 모두 지워지고 되살릴 수 없어요. 원본은 따로 보관해 두세요.
           </p>
@@ -85,7 +86,7 @@ function WorkHistory() {
   const n = (v: number | null, unit: string) => (v === null ? "—" : `${fmt.n(v)}${unit}`);
   return (
     <section className="mt-14">
-      <h2 className="text-md font-semibold">내 작업 기록</h2>
+      <h2 className="flex items-center gap-2 text-md font-semibold"><HistoryIcon className="size-4 text-text-2" aria-hidden />내 작업 기록</h2>
       <p className="mt-2 text-sm text-text-2">
         결혼식 {fmt.n(h.totals.weddings)}건 · 다운로드한 결혼식 {fmt.n(h.totals.exported)}건 · 다운로드한 사진 {fmt.n(h.totals.photos_exported)}장
       </p>

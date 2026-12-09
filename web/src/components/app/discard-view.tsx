@@ -4,6 +4,7 @@
 // 기준 사진 화면 장면 목록 맨 아래에서 열림. ←→ 사진 옮기기 · Enter 살리기 · X 버리기 · Z 확대
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Image as ImageIcon } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
@@ -82,7 +83,7 @@ export function useDiscardView(id: string, active: boolean) {
         <p className="text-text-3">일부러 어둡게 찍은 사진이면 <b className="text-text-2">살리기</b>를 누르세요. 원래 장면의 톤으로 맞춰져 다운로드에 들어가요.</p>
         {it && (
           <section>
-            <PanelLabel>이 사진</PanelLabel>
+            <PanelLabel icon={ImageIcon}>이 사진</PanelLabel>
             <p className="mt-1.5 text-text">{REASON[it.reason]}</p>
             <p className="text-[12px] text-text-3">{it.zone !== null ? `살리면 장면 ${it.zone + 1}의 톤으로` : ""}</p>
           </section>

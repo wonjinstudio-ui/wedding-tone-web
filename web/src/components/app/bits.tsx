@@ -2,7 +2,7 @@
 // 여러 화면에서 쓰는 작은 부품. DESIGN.md 7절 · 2026-11-23 개편: 장식 빼기(알약 배지·깜빡이는 점·네모 로고 없음)
 import { cn } from "cn";
 import { useState } from "react";
-import { CircleHelp } from "lucide-react";
+import { CircleHelp, type LucideIcon } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { stageLine, type StageInput, type StageTone } from "@/lib/stage";
 
@@ -109,8 +109,9 @@ export function LoadError({ message, onRetry, children }: { message?: string; on
 }
 
 /** 패널 안 작은 제목(작업 화면) */
-export function PanelLabel({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <h2 className={cn("text-xs font-semibold tracking-[0.02em] text-text-3", className)}>{children}</h2>;
+export function PanelLabel({ children, className, icon: I }: { children: React.ReactNode; className?: string; icon?: LucideIcon }) {
+  // 아이콘: 한눈에 무슨 칸인지(2026-12-09 대표님)
+  return <h2 className={cn("flex items-center gap-1.5 text-xs font-semibold tracking-[0.02em] text-text-3", className)}>{I && <I className="size-3.5 shrink-0" aria-hidden />}{children}</h2>;
 }
 
 /** 물음표 아이콘에 마우스를 올리거나 포커스하면 설명이 뜸(2026-12-09: 설명 글이 패널 자리를 차지하지 않게).

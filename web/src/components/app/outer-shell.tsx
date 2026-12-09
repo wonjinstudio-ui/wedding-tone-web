@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
+import { BookOpen, Images } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTheme } from "next-themes";
 import { cn } from "cn";
@@ -26,10 +27,10 @@ export function OuterShell({ children, active, width = "narrow", themeToggle = t
   return (
     <div className="min-h-screen bg-page text-text">
       <header className="sticky top-0 z-30 border-b border-line bg-page/85 backdrop-blur-md">
-        <nav className={cn("mx-auto flex h-[60px] items-center gap-7 px-6", box)} aria-label="주 메뉴">
+        <nav className={cn("mx-auto flex h-[60px] items-center gap-4 px-4 sm:gap-7 sm:px-6", box)} aria-label="주 메뉴">
           <Link href={signedIn ? LIST : "/"} aria-label={signedIn ? "내 결혼식으로" : "한톤 처음 화면"} className="mr-2"><Logo /></Link>
-          <NavLink href={LIST} on={active === "weddings"}>내 결혼식</NavLink>
-          <NavLink href="/guide" on={active === "guide"}>사용 설명서</NavLink>
+          <NavLink href={LIST} on={active === "weddings"}><Images className="hidden size-4 sm:block" aria-hidden />내 결혼식</NavLink>
+          <NavLink href="/guide" on={active === "guide"}><BookOpen className="hidden size-4 sm:block" aria-hidden />사용 설명서</NavLink>
           <span className="flex-1" />
           {signedIn && <FeedbackButton className="-mr-3" />}
           <AccountMenu themeToggle={themeToggle} />
@@ -43,7 +44,7 @@ export function OuterShell({ children, active, width = "narrow", themeToggle = t
 function NavLink({ href, on, children }: { href: string; on: boolean; children: React.ReactNode }) {
   return (
     <Link href={href} aria-current={on ? "page" : undefined}
-      className={cn("text-[14px] transition-colors", on ? "font-semibold text-text" : "text-text-2 hover:text-text")}>
+      className={cn("flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[14px] transition-colors", on ? "font-semibold text-text" : "text-text-2 hover:text-text")}>
       {children}
     </Link>
   );

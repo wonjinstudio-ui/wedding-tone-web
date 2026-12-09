@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useHotkeys } from "react-hotkeys-hook";
-import { Check, ChevronRight, RefreshCw, Sparkles, Trash2 } from "lucide-react";
+import { Check, ChevronRight, Eye, Layers, RefreshCw, Sparkles, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
@@ -220,7 +220,7 @@ export default function ReferencePage() {
   const left = (
     <div className="flex min-h-full flex-col gap-5 p-4">
       <section>
-        <PanelLabel>미리보기</PanelLabel>
+        <PanelLabel icon={Eye}>미리보기</PanelLabel>
         <div className="mt-2 aspect-[3/2] overflow-hidden rounded-md bg-canvas">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           {url && <img src={url} alt="" className="size-full object-contain" />}
@@ -228,7 +228,7 @@ export default function ReferencePage() {
       </section>
       <section>
         <div className="flex items-baseline justify-between">
-          <PanelLabel>장면</PanelLabel>
+          <PanelLabel icon={Layers}>장면</PanelLabel>
           <span className="text-[11px] text-text-3 tnum">{savedCount} / {zones.length} 저장됨</span>
         </div>
         <ul className="-mx-2 mt-1.5">

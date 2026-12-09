@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Eye, Image as ImageIcon, Layers, ListFilter, Wand2 } from "lucide-react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useHotkeys } from "react-hotkeys-hook";
 import { toast } from "sonner";
@@ -162,14 +163,14 @@ export default function ReviewPage() {
   const left = (
     <div className="space-y-5 p-4">
       <section>
-        <PanelLabel>미리보기</PanelLabel>
+        <PanelLabel icon={Eye}>미리보기</PanelLabel>
         <div className="mt-2 aspect-[3/2] overflow-hidden rounded-md bg-canvas">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           {sel && <img src={afterUrl(sel, 600)} alt="" className="size-full object-contain" />}
         </div>
       </section>
       <section>
-        <PanelLabel>장면</PanelLabel>
+        <PanelLabel icon={Layers}>장면</PanelLabel>
         <p className="mt-0.5 text-[11.5px] text-text-3">같은 빛에서 찍힌 사진끼리 묶었어요</p>
         <ul className="-mx-2 mt-1.5">
           {zones.map((z) => (
@@ -185,7 +186,7 @@ export default function ReviewPage() {
         </ul>
       </section>
       <section>
-        <PanelLabel>골라 보기</PanelLabel>
+        <PanelLabel icon={ListFilter}>골라 보기</PanelLabel>
         <ul className="-mx-2 mt-1.5">
           {([["all", "전체"], ["mine", "직접 맞춤 · 따로 조정"], ["excluded", "제외한 사진"]] as const).map(([k, label]) => (
             <li key={k}>
@@ -316,7 +317,7 @@ export default function ReviewPage() {
     <div className="space-y-5 p-4">
       {sel && (
         <section>
-          <PanelLabel>이 사진</PanelLabel>
+          <PanelLabel icon={ImageIcon}>이 사진</PanelLabel>
           <dl className="mt-2 space-y-1.5 text-[12.5px]">
             <div className="flex justify-between gap-3"><dt className="text-text-3">파일</dt><dd className="truncate">{sel.name}</dd></div>
             <div className="flex justify-between gap-3"><dt className="text-text-3">장면</dt>
@@ -337,7 +338,7 @@ export default function ReviewPage() {
       )}
       {sel && (
         <section>
-          <PanelLabel>이 사진만 따로 조정</PanelLabel>
+          <PanelLabel icon={Wand2}>이 사진만 따로 조정</PanelLabel>
           {!learned ? <p className="mt-2 text-[12px] text-text-3">나머지 사진에 적용한 뒤에 조정할 수 있어요.</p>
             : sel.is_ref ? <p className="mt-2 text-[12px] text-text-3">기준 사진은 <Link href={`/w/${id}/reference`} className="underline">기준 사진 화면</Link>에서 보정해요.</p>
             : (

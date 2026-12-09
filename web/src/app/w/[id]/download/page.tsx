@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ReactCompareSlider, ReactCompareSliderImage } from "react-compare-slider";
-import { Loader2 } from "lucide-react";
+import { FileArchive, Heart, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Bar } from "@/components/app/bits";
@@ -124,7 +124,8 @@ export default function DownloadPage() {
         </section>
 
         <aside className="h-fit rounded-[18px] bg-panel p-6 shadow-card lg:sticky lg:top-[84px]">
-          <dl className="text-sm">
+          <h2 className="flex items-center gap-2 text-[15px] font-bold"><FileArchive className="size-4 text-text-2" aria-hidden />다운로드 파일</h2>
+          <dl className="mt-2 text-sm">
             <Row k="사진" v={w?.progress ? <>{fmt.n(w.progress.photos - excluded)}장{excluded > 0 && <span className="font-normal text-text-3"> (제외한 {fmt.n(excluded)}장 빼고)</span>}</> : "-"} />
             <Row k="파일" v="긴 변 2400px JPG" />
             <Row k="파일 이름" v="원본 이름·촬영 날짜 그대로" />
@@ -259,7 +260,7 @@ function CoupleCard({ id, title }: { id: string; title: string }) {
   return (
     <section id="share" className="mt-8 flex scroll-mt-20 flex-wrap items-center gap-4 rounded-[18px] bg-panel p-6 shadow-card lg:p-7">
       <div className="min-w-0 flex-1">
-        <h2 className="text-[18px] font-bold">신랑·신부 셀렉</h2>
+        <h2 className="flex items-center gap-2 text-[18px] font-bold"><Heart className="size-[18px] text-text-2" aria-hidden />신랑·신부 셀렉</h2>
         <p className="mt-1.5 text-sm text-text-2 tnum">{line}{d.share && d.seen_at ? ` · 마지막으로 본 때 ${ago(d.seen_at)}` : ""}</p>
       </div>
       <Button className="h-11 rounded-xl px-5 text-[14px]" render={<Link href={`/w/${id}/couple`} />} nativeButton={false}>현황 보기 →</Button>

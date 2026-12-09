@@ -7,7 +7,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Gift, MoreHorizontal } from "lucide-react";
+import { Download, Gift, Heart, MoreHorizontal } from "lucide-react";
 import { toast } from "sonner";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useConfirm } from "@/components/app/confirm";
@@ -172,12 +172,13 @@ function Row({ w, onDelete }: { w: Wedding; onDelete: () => void }) {
         </span>
         {action && (
           <span className={cn("col-span-2 inline-flex h-9 items-center justify-center rounded-[10px] px-4 text-[14px] font-medium sm:col-span-1 sm:justify-self-end",
-            action[1] ? "bg-primary text-primary-foreground group-hover:bg-primary/85" : "bg-raised text-text group-hover:bg-hover")}>{action[0]}</span>
+            action[1] ? "bg-primary text-primary-foreground group-hover:bg-primary/85" : "bg-raised text-text group-hover:bg-hover")}>
+            {w.stage === "exported" && <Download className="mr-1.5 size-4" aria-hidden />}{action[0]}</span>
         )}
       </Link>
       {cline && (
         <Link href={`/w/${w.id}/couple`}
-          className="ml-1 inline-flex h-9 shrink-0 items-center justify-center whitespace-nowrap rounded-[10px] bg-raised px-4 text-[14px] font-medium text-text hover:bg-hover">셀렉 현황</Link>
+          className="ml-1 inline-flex h-9 shrink-0 items-center justify-center whitespace-nowrap rounded-[10px] bg-raised px-3 text-[14px] sm:px-4 font-medium text-text hover:bg-hover" aria-label="셀렉 현황" title="셀렉 현황"><Heart className="size-4 sm:mr-1.5" aria-hidden /><span className="hidden sm:inline">셀렉 현황</span></Link>
       )}
       {/* 줄 끝 더보기: 지우기. 분석·적용·파일 만들기 중에는 끝난 뒤에(지우는 작업과 겹치지 않게) */}
       <DropdownMenu>

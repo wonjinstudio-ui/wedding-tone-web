@@ -6,7 +6,7 @@ import { useParams, usePathname } from "next/navigation";
 import { createContext, useContext, useState } from "react";
 import { createPortal } from "react-dom";
 import { useHotkeys } from "react-hotkeys-hook";
-import { Check } from "lucide-react";
+import { Check, Crosshair, Download, LayoutGrid, SlidersHorizontal, Upload } from "lucide-react";
 import { cn } from "cn";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -18,11 +18,11 @@ import { LIST } from "@/lib/entry";
 import { usePrefs, useWedding, type Canvas } from "@/lib/hooks";
 
 export const STEPS = [
-  { key: "upload", label: "업로드", match: ["upload", "processing"] },
-  { key: "reference", label: "기준 사진", match: ["reference"] },
-  { key: "fixes", label: "직접 맞추기", match: ["fixes"] },
-  { key: "review", label: "전체 확인", match: ["review", "select"] },
-  { key: "download", label: "다운로드", match: ["download"] },
+  { key: "upload", label: "업로드", match: ["upload", "processing"], icon: Upload },
+  { key: "reference", label: "기준 사진", match: ["reference"], icon: Crosshair },
+  { key: "fixes", label: "직접 맞추기", match: ["fixes"], icon: SlidersHorizontal },
+  { key: "review", label: "전체 확인", match: ["review", "select"], icon: LayoutGrid },
+  { key: "download", label: "다운로드", match: ["download"], icon: Download },
 ] as const;
 type StepKey = (typeof STEPS)[number]["key"];
 
@@ -62,7 +62,7 @@ export function StepTrail({ id, wedding }: { id: string; wedding: Wedding | unde
         const last = s.key === "download";
         const inner = (
           <>
-            {done[s.key] && !last ? <Check aria-label="끝남" className="size-3.5 text-success-fg" strokeWidth={3} /> : i > 0 && <span className="tnum text-text-3">{i}</span>}
+            {done[s.key] && !last ? <Check aria-label="끝남" className="size-3.5 text-success-fg" strokeWidth={3} /> : <s.icon className="size-3.5 text-text-3" aria-hidden />}
             {s.label}
           </>
         );
@@ -127,7 +127,7 @@ export function WorkShell({ children }: { children: React.ReactNode }) {
             const inner = (
               <>
                 {ok ? <span aria-label="끝남" className="grid size-3.5 place-items-center rounded-full bg-success-fg text-panel"><Check className="size-[9px]" strokeWidth={3.5} /></span>
-                  : i > 0 && <span className="text-[11px] tnum text-text-3">{i}</span>}
+                  : <s.icon className={cn("size-3.5", on ? "text-text" : "text-text-3")} aria-hidden />}
                 <span className="tnum">{label}</span>
                 {s.key === "fixes" && wedding?.progress && wedding.progress.fix_total > 0 && (
                   <span className="text-[11px] tnum text-text-3">{wedding.progress.fix_done}/{wedding.progress.fix_total}</span>

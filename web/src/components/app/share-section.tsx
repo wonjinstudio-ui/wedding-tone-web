@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Copy, Heart, Loader2 } from "lucide-react";
+import { Check, Copy, Heart, Loader2, Send } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/app/confirm";
@@ -86,7 +86,7 @@ export function ShareSection({ id, title, linkOnly, onCreated }: { id: string; t
   return (
     <section id="share" className="mt-8 scroll-mt-20 grid grid-cols-1 gap-8 rounded-[18px] bg-panel p-6 shadow-card lg:grid-cols-2 lg:gap-10 lg:p-7">
       <div>
-        <h2 className="text-[18px] font-bold">신랑·신부에게 보내기</h2>
+        <h2 className="flex items-center gap-2 text-[18px] font-bold"><Send className="size-[18px] text-text-2" aria-hidden />신랑·신부에게 보내기</h2>
         <p className="mt-1.5 text-sm leading-relaxed text-text-2">{COPY.share}</p>
         {!d.ready ? (
           <p className="mt-5 rounded-xl bg-raised px-4 py-3 text-sm text-text-2">신랑·신부 링크 사진은 다운로드 파일을 만들 때 같이 만들어져요. 다시 만들면 링크 사진도 새 사진으로 바뀌어요.</p>
@@ -149,7 +149,7 @@ export function ShareSection({ id, title, linkOnly, onCreated }: { id: string; t
 
       <div>
         <h2 className="flex flex-wrap items-baseline justify-between gap-2 text-[18px] font-bold">
-          신랑·신부가 고른 사진
+          <span className="flex items-center gap-2"><Heart className="size-[18px] text-text-2" aria-hidden />신랑·신부가 고른 사진</span>
           <span className="text-[13px] font-medium text-text-2 tnum">하트 {fmt.n(picked.length)}장 · 메모 {fmt.n(notes.length)}개</span>
         </h2>
         {submitted ? (

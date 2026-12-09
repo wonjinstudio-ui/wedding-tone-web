@@ -6,6 +6,7 @@
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Vibrate } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
@@ -127,7 +128,7 @@ export default function SelectPage() {
     <div className="flex h-full flex-col">
       <div className="p-4">
         <div className="flex items-baseline justify-between">
-          <PanelLabel>흔들린 것 같은 사진</PanelLabel>
+          <PanelLabel icon={Vibrate}>흔들린 것 같은 사진</PanelLabel>
           <span className="text-sm tnum text-text-2">{items.length ? i + 1 : 0} / {items.length}</span>
         </div>
         <p className="mt-2 text-[13px] leading-relaxed text-text-2">흔들린 것 같은 사진을 모았어요. 틀릴 때가 많으니 직접 보고 골라 주세요. 제외한 사진은 다운로드에서 빠지고, 언제든 다시 넣을 수 있어요.</p>
