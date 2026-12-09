@@ -17,7 +17,7 @@ import { PriceSection } from "./price";
 import { SignedOutGuard } from "./signed-out-guard";
 import { CONTACT_EMAIL } from "@/lib/contact";
 
-const TITLE = "결혼식 사진 천 장, 같은 톤 같은 밝기로.";
+const TITLE = "기준 사진 한 장 보정하면, 결혼식 전체가 같은 톤으로."; // 2026-12-09 대표님: '천 장'이 실제 서비스(최대 2,500장, 기준 사진 방식)와 안 맞음
 /** "천 장"처럼 숫자와 단위 사이는 줄이 바뀌지 않는 빈칸(휴대폰에서 "천 / 장"으로 갈리지 않게) */
 const NB = "\u00a0";
 /** ① 소제목 — 페이지 설명(미리보기)과 같은 문장 */
@@ -96,7 +96,7 @@ export function Landing({ signedIn }: { signedIn: boolean }) {
         {/* ① 첫 화면 */}
         <section className={`${BOX} grid items-center gap-12 pb-20 pt-14 sm:pt-20 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:gap-16 lg:pb-28`}>
           <div>
-            <h1 className="text-[34px] font-bold leading-[1.15] tracking-[-0.03em] sm:text-[40px]">결혼식 사진 천{NB}장,<br />같은 톤 같은 밝기로.</h1>
+            <h1 className="text-[34px] font-bold leading-[1.15] tracking-[-0.03em] sm:text-[40px]">기준 사진 한{NB}장 보정하면,<br />결혼식 전체가 같은{NB}톤으로.</h1>
             <p className="mt-5 max-w-[34em] text-[17px] leading-relaxed text-text-2">{SUB}</p>
             <Cta signedIn={signedIn} className="mt-9" />
           </div>
