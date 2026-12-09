@@ -54,7 +54,9 @@ function view(ctx, w) {
   return { id: w.id, title: w.title, paid: !!w.paid, paid_via: w.paid_via, created_at: w.created_at, delete_at: w.delete_at,
     uploaded: ctx.storage.kind === 'local' ? ctx.storage.count(`uploads/${w.id}`) : null, planned: w.planned ?? null,
     share_submitted_at: w.share_submitted_at ?? null, share_until: w.share_token ? (w.share_until || w.delete_at) : null,
-    ...(w.share_submitted_at ? { share_picked: pickedCount(ctx, w.id, galleryExport(ctx, w.id)?.names) } : {}), ...stage(ctx, w) };
+    // 목록 줄의 신랑·신부 현황(2026-12-09): 링크가 있거나 셀렉을 마쳤으면 고른 장수까지
+    share_open: !!w.share_token, share_opened_at: w.share_token ? w.share_opened_at ?? null : null, share_limit: w.share_limit ?? null,
+    ...(w.share_token || w.share_submitted_at ? { share_picked: pickedCount(ctx, w.id, galleryExport(ctx, w.id)?.names) } : {}), ...stage(ctx, w) };
 }
 
 // ---------- 결혼식 ----------
@@ -99,7 +101,7 @@ async function detail(ctx, req, res, { id }) {
 // 결혼식 삭제 표시 + 신랑·신부 링크와 그들이 남긴 고르기·메모도 지움(사진과 함께 사라져야 할 개인 정보)
 function forget(ctx, wid) {
   ctx.db.app.tx(() => {
-    ctx.db.app.run('UPDATE weddings SET deleted_at=?, share_token=NULL, share_key=NULL, share_pin=NULL, share_limit=NULL, share_submitted_at=NULL WHERE id=?', now(), wid);
+    ctx.db.app.run('UPDATE weddings SET deleted_at=?, share_token=NULL, share_key=NULL, share_pin=NULL, share_limit=NULL, share_submitted_at=NULL, share_opened_at=NULL, share_seen_at=NULL WHERE id=?', now(), wid);
     ctx.db.app.run('DELETE FROM share_picks WHERE wedding_id=?', wid);
   });
 }

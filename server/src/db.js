@@ -40,7 +40,9 @@ CREATE TABLE IF NOT EXISTS weddings (
   share_key TEXT,                      -- 비밀번호 4자리를 맞힌 브라우저에 주는 쿠키 값. 링크를 다시 만들면 바뀜
   share_created_at TEXT,
   share_limit INTEGER,                 -- 신랑·신부가 고를 수 있는 장수(작가가 정함). NULL이면 제한 없음(장수 전에 만든 옛 링크)
-  share_submitted_at TEXT              -- 신랑·신부가 '다 골랐어요'를 누른 시각. 있으면 하트·메모 잠김
+  share_submitted_at TEXT,             -- 신랑·신부가 '다 골랐어요'를 누른 시각. 있으면 하트·메모 잠김
+  share_opened_at TEXT,                -- 신랑·신부가 비밀번호를 맞혀 링크를 처음 연 시각(작가 현황, 2026-12-09). 새 링크로 바꾸면 비움
+  share_seen_at TEXT                   -- 링크를 마지막으로 연 시각(1분에 한 번만 적음)
 );
 CREATE INDEX IF NOT EXISTS weddings_user ON weddings(user_id, created_at);
 CREATE TABLE IF NOT EXISTS user_prefs (   -- 작가 설정(계정에 저장 — 다른 컴퓨터에서도 같게): 고른 필터·필터별 조정값
@@ -119,6 +121,8 @@ export function openDbs(cfg) {
   if (!wcols.includes('share_submitted_at')) app.exec('ALTER TABLE weddings ADD COLUMN share_submitted_at TEXT');
   // 2026-12-08: 링크 기간(share_until)과 '원본은 지우고 링크만 남김'(work_deleted_at)
   for (const c of ['share_until', 'work_deleted_at']) if (!wcols.includes(c)) app.exec(`ALTER TABLE weddings ADD COLUMN ${c} TEXT`);
+  // 2026-12-09: 작가 현황 페이지 — 신랑·신부가 링크를 연 시각
+  for (const c of ['share_opened_at', 'share_seen_at']) if (!wcols.includes(c)) app.exec(`ALTER TABLE weddings ADD COLUMN ${c} TEXT`);
   app.exec('CREATE UNIQUE INDEX IF NOT EXISTS weddings_share ON weddings(share_token) WHERE share_token IS NOT NULL');
   const jobs = open(cfg.jobsDb, JOBS_SCHEMA);
   const q = (db) => ({

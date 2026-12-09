@@ -396,6 +396,38 @@ async function openLink(w, body) {
   return { token, C: { Cookie: ck.split(';')[0] } };
 }
 
+// 2026-12-09 작가 현황 페이지: 보냄 → 열어 봄 → 고르는 중 → 다 골랐어요, 목록 줄에도
+test('작가 현황: 링크를 연 시각·마지막 하트 시각, 목록 줄에 고른 장수', async () => {
+  const { w } = await galleryWedding('현황 결혼식');
+  const row = async () => (await call('GET', '/api/weddings', { token: A })).body.weddings.find((x) => x.id === w);
+  let s = (await call('POST', `/api/weddings/${w}/share`, { token: A })).body.share;
+  let r = await call('GET', `/api/weddings/${w}/share`, { token: A });
+  assert.deepEqual([r.body.opened_at, r.body.seen_at, r.body.last_pick_at], [null, null, null]);       // 보내기만 함
+  assert.deepEqual((({ share_open, share_opened_at, share_picked, share_limit }) => ({ share_open, share_opened_at, share_picked, share_limit }))(await row()),
+    { share_open: true, share_opened_at: null, share_picked: 0, share_limit: 3 });
+  // 비밀번호가 틀리면 연 것으로 치지 않음
+  const token = s.url.split('/g/')[1];
+  await call('POST', `/api/g/${token}/unlock`, { json: { pin: s.pin === '0000' ? '1111' : '0000' } });
+  assert.equal((await call('GET', `/api/weddings/${w}/share`, { token: A })).body.opened_at, null);
+  const ck = (await call('POST', `/api/g/${token}/unlock`, { json: { pin: s.pin } })).headers.get('set-cookie');
+  const C = { Cookie: ck.split(';')[0] };
+  r = await call('GET', `/api/weddings/${w}/share`, { token: A });
+  assert.ok(r.body.opened_at && r.body.seen_at); assert.equal(r.body.last_pick_at, null);
+  assert.ok((await row()).share_opened_at);
+  await call('PUT', `/api/g/${token}/picks/IMG_2.jpg`, { headers: C, json: { picked: true } });
+  r = await call('GET', `/api/weddings/${w}/share`, { token: A });
+  assert.ok(r.body.last_pick_at);
+  assert.equal((await row()).share_picked, 1);
+  // 새 링크로 바꾸면 아직 안 연 링크
+  s = (await call('POST', `/api/weddings/${w}/share`, { token: A })).body.share;
+  r = await call('GET', `/api/weddings/${w}/share`, { token: A });
+  assert.deepEqual([r.body.opened_at, r.body.seen_at], [null, null]);
+  assert.equal((await row()).share_picked, 1);                                                          // 고른 것은 그대로
+  // 링크를 끄면 목록 줄에서 링크 정보가 빠짐
+  await call('DELETE', `/api/weddings/${w}/share`, { token: A });
+  assert.equal((await row()).share_open, false);
+});
+
 test('셀렉: 장수 제한 → 다 골랐어요 → 잠김 → 다시 열기', async () => {
   const { w } = await galleryWedding('셀렉 결혼식');
   const { token, C } = await openLink(w, { limit: 2 });

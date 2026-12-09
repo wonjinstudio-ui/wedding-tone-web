@@ -36,6 +36,7 @@ export type Wedding = {
   uploaded: number | null; planned?: number | null; stage: Stage; job?: JobView;
   share_submitted_at?: string | null; share_picked?: number;   // 신랑·신부 셀렉 완료(목록 줄)
   share_until?: string | null;   // 신랑·신부 링크가 열려 있는 마지막 날(링크 없으면 null)
+  share_open?: boolean; share_opened_at?: string | null; share_limit?: number | null;   // 신랑·신부 현황(목록 줄, 2026-12-09, lib/couple.ts)
   progress?: { photos: number; zones: number; references_saved: number; fix_total: number; fix_done: number; learned: boolean; next: string;
     suspects: number; suspects_undecided: number; excluded: number; select_done: boolean };
 };
@@ -75,7 +76,9 @@ export type Pick = { name: string; picked: boolean; note: string; updated_at?: s
 export type SelectState = { limit: number | null; submitted_at: string | null; picked: number };
 /** until 링크 닫히는 날, zip_until 전체 받기(ZIP) 끝나는 날(null이면 이미 지움), can_extend 30일 더 늘릴 수 있음 */
 export type LinkPeriod = { until: string | null; zip_until: string | null; can_extend: boolean };
-export type ShareInfo = { share: Share | null; ready: boolean; photos: number; delete_at: string; picks: Pick[] } & SelectState & LinkPeriod;
+/** 작가 현황(2026-12-09): 링크를 처음·마지막으로 연 시각, 마지막으로 하트·메모를 바꾼 시각 */
+export type CoupleSeen = { opened_at: string | null; seen_at: string | null; last_pick_at: string | null };
+export type ShareInfo = { share: Share | null; ready: boolean; photos: number; delete_at: string; picks: Pick[] } & SelectState & LinkPeriod & CoupleSeen;
 export type Gallery = { title: string; photographer: string | null; delete_at: string; until: string; zip_until: string | null; photos: Pick[] } & SelectState;
 /** 가입 전 체험(2026-12-08) */
 export type TrialPhoto = { id: number; name: string; zone: number; is_ref: boolean };

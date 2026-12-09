@@ -15,6 +15,7 @@ import { cn } from "cn";
 import { BrandImg, StageLine } from "@/components/app/bits";
 import { OuterShell } from "@/components/app/outer-shell";
 import { api, ApiError, COPY, fmt, renderUrl, type Wedding } from "@/lib/api";
+import { coupleLine, coupleOf, coupleTone } from "@/lib/couple";
 import { LIST } from "@/lib/entry";
 import { stagePath, useMe } from "@/lib/hooks";
 
@@ -146,6 +147,10 @@ function Row({ w, onDelete }: { w: Wedding; onDelete: () => void }) {
   const linkOnly = w.stage === "link_only";
   const days = fmt.daysLeft(linkOnly && w.share_until ? w.share_until : w.delete_at);
   const running = w.job && ["queued", "running"].includes(w.job.state);
+  // 신랑·신부 링크를 만든 결혼식: 상태 줄에 셀렉 현황, 줄 끝에 '셀렉 현황' 버튼을 따로(2026-12-09 대표님).
+  // 줄 자체와 '다운로드' 버튼은 예전처럼 작업하던 화면(다운로드)으로. 다시 만드는 중이면 그 진행을 먼저
+  const cs = coupleOf(w);
+  const cline = running ? null : coupleLine(cs);
   const action = ACTION[w.stage];
   const n = w.progress?.photos ?? w.uploaded;
   const meta = w.stage === "uploading" && w.planned && w.uploaded !== null && w.uploaded < w.planned
@@ -162,7 +167,7 @@ function Row({ w, onDelete }: { w: Wedding; onDelete: () => void }) {
           <span className="mt-1 block text-[13px] text-text-2 tnum">{meta}</span>
         </span>
         <span className="col-span-2 min-w-0 sm:col-span-1">
-          <StageLine w={running ? w : { ...w, job: null }} />
+          <StageLine w={running ? w : { ...w, job: null }} override={cline ? { text: cline, tone: coupleTone(cs) } : undefined} />
           <span className={cn("mt-1 block text-[12px] tnum", days <= 3 ? "text-warn-fg" : "text-text-3")}>{sub}{linkOnly ? `링크 ${days}일 뒤 닫혀요` : `${days}일 뒤 지워져요`}</span>
         </span>
         {action && (
@@ -170,6 +175,10 @@ function Row({ w, onDelete }: { w: Wedding; onDelete: () => void }) {
             action[1] ? "bg-primary text-primary-foreground group-hover:bg-primary/85" : "bg-raised text-text group-hover:bg-hover")}>{action[0]}</span>
         )}
       </Link>
+      {cline && (
+        <Link href={`/w/${w.id}/couple`}
+          className="ml-1 inline-flex h-9 shrink-0 items-center justify-center whitespace-nowrap rounded-[10px] bg-raised px-4 text-[14px] font-medium text-text hover:bg-hover">셀렉 현황</Link>
+      )}
       {/* 줄 끝 더보기: 지우기. 분석·적용·파일 만들기 중에는 끝난 뒤에(지우는 작업과 겹치지 않게) */}
       <DropdownMenu>
         <DropdownMenuTrigger aria-label={`${w.title} 더보기`}

@@ -35,8 +35,9 @@ const DOT: Record<StageTone, string> = {
 };
 
 /** 결혼식 단계 한 줄: 색 점 + 글자 + (진행 중이면) 가는 막대. 문구는 lib/stage.ts */
-export function StageLine({ w, className }: { w: StageInput; className?: string }) {
-  const { text, tone, progress } = stageLine(w);
+/** override: 단계 대신 보일 문구(목록의 신랑·신부 현황, lib/couple.ts) */
+export function StageLine({ w, className, override }: { w: StageInput; className?: string; override?: { text: string; tone: StageTone; progress?: number } }) {
+  const { text, tone, progress } = override ?? stageLine(w);
   return (
     <span className={cn("inline-flex min-w-0 flex-col gap-1.5", className)}>
       <span className={cn("inline-flex items-center gap-2 text-[13px] tnum", tone === "bad" ? "text-danger-fg" : "text-text-2")}>

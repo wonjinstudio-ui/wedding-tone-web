@@ -61,7 +61,26 @@ function shareGet(ctx, req, res, { id }) {
     until: w.share_token ? linkUntil(w) : null, zip_until: zipUntil(w),
     can_extend: !!w.share_token && linkUntil(w) < isoAfter(D(ctx).max - 1),
     limit: w.share_limit ?? null, submitted_at: w.share_submitted_at ?? null, picked: pickedCount(ctx, w.id, g?.names),
+    // 작가 현황(2026-12-09): 링크를 처음·마지막으로 연 시각, 마지막으로 하트·메모를 바꾼 시각
+    opened_at: w.share_token ? w.share_opened_at ?? null : null, seen_at: w.share_token ? w.share_seen_at ?? null : null,
+    last_pick_at: lastPickAt(ctx, w.id, g?.names),
   });
+}
+
+function lastPickAt(ctx, wid, names) {
+  const set = new Set(names || []);
+  let last = null;
+  for (const p of ctx.db.app.all('SELECT name, updated_at FROM share_picks WHERE wedding_id=? AND updated_at IS NOT NULL', wid)) {
+    if (set.has(p.name) && (!last || p.updated_at > last)) last = p.updated_at;
+  }
+  return last;
+}
+
+/** 신랑·신부가 링크를 열었다고 적기(비밀번호를 맞힌 뒤에만). 마지막 시각은 1분에 한 번만 적어 쓰기를 줄임 */
+function markSeen(ctx, w) {
+  const t = now();
+  if (w.share_seen_at && Date.parse(t) - Date.parse(w.share_seen_at) < 60_000) return;
+  ctx.db.app.run('UPDATE weddings SET share_opened_at=COALESCE(share_opened_at, ?), share_seen_at=? WHERE id=?', t, t, w.id);
 }
 
 // 링크 만들기(이미 있으면 새 주소·새 PIN으로 바꿈 — 예전 링크와 PIN은 막힘. 고르기·메모·고를 장수·보낸 기록은 그대로)
@@ -86,7 +105,8 @@ async function shareCreate(ctx, req, res, { id }) {
   const key = crypto.randomBytes(24).toString('base64url');
   // 기간: 처음 만들면 오늘부터 30일. 새 링크로 바꿀 때는 이미 정해진 기간을 그대로(줄이지 않음)
   const until = w.share_token && w.share_until ? w.share_until : isoAfter(D(ctx).days);
-  ctx.db.app.run('UPDATE weddings SET share_token=?, share_pin=?, share_key=?, share_created_at=?, share_limit=?, share_until=? WHERE id=?', token, pin, key, now(), limit, until, w.id);
+  // 새 주소는 아직 아무도 열지 않았음 → 연 시각을 비움(고른 것은 그대로)
+  ctx.db.app.run('UPDATE weddings SET share_token=?, share_pin=?, share_key=?, share_created_at=?, share_limit=?, share_until=?, share_opened_at=NULL, share_seen_at=NULL WHERE id=?', token, pin, key, now(), limit, until, w.id);
   send(res, 201, { share: { url: shareUrl(ctx, token), pin, created_at: now() }, limit, until });
 }
 
@@ -152,6 +172,7 @@ async function unlock(ctx, req, res, { token }) {
   if (!same(String(b.pin ?? '').trim(), w.share_pin)) throw new HttpError(401, '비밀번호가 맞지 않아요');
   const maxAge = Math.max(60, Math.floor((Date.parse(linkUntil(w)) - Date.now()) / 1000));
   res.setHeader('Set-Cookie', cookie(COOKIE, w.share_key, { maxAge, secure: ctx.cfg.prod, path: `/api/g/${token}` }));
+  markSeen(ctx, w);
   send(res, 200, { ok: true });
 }
 
@@ -161,6 +182,7 @@ function gallery(ctx, req, res, { token }) {
   if (!g) throw new HttpError(404, '사진을 준비하고 있어요. 잠시 뒤에 다시 열어 주세요');
   const picks = new Map(ctx.db.app.all('SELECT name, picked, note FROM share_picks WHERE wedding_id=?', w.id).map((p) => [p.name, p]));
   const owner = ctx.db.app.get('SELECT name FROM users WHERE id=?', w.user_id);
+  markSeen(ctx, w);
   send(res, 200, {
     title: w.title, photographer: owner?.name || null, delete_at: linkUntil(w), until: linkUntil(w), zip_until: zipUntil(w),
     limit: w.share_limit ?? null, picked: pickedCount(ctx, w.id, g.names), submitted_at: w.share_submitted_at ?? null,
