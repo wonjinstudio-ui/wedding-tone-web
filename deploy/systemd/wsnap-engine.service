@@ -11,6 +11,11 @@ ExecStart=/srv/wsnap/venv/bin/python -m wsnap.engineapi --work-root /srv/wsnap/d
 Restart=always
 RestartSec=3
 Nice=-2
+# 2026-12-09 전체 확인 중 엔진이 메모리를 다 써서 서버 전체(SSH 포함)가 멈춤 → 엔진만 4GB에서 늦추고 5GB에서 끊고 다시 켬
+MemoryHigh=4G
+MemoryMax=5G
+# 여러 스레드가 큰 배열을 만들었다 버려도 메모리가 계속 늘지 않게(glibc 메모리 구역 수 줄이기)
+Environment=MALLOC_ARENA_MAX=2
 
 [Install]
 WantedBy=multi-user.target
