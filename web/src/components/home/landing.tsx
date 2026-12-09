@@ -4,6 +4,7 @@
 // 시간 약속·결제 문구 금지(test/home.test.ts가 이 폴더 전체를 검사)
 import type { Metadata } from "next";
 import Link from "next/link";
+import { BookOpen, CalendarClock, Download, FolderUp, Heart, Image as ImageIcon, Lamp, Layers, ScanFace, ShieldCheck, SlidersHorizontal, Sun, Tag, AppWindow, type LucideIcon } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { BrandImg, Logo } from "@/components/app/bits";
@@ -42,12 +43,14 @@ const BODY = "text-[16px] leading-relaxed text-text-2";
 const BIG_BTN = "h-12 rounded-xl px-6 text-[15px]";
 const TEXT_LINK = "text-[15px] font-medium text-text-2 underline-offset-4 hover:text-text hover:underline";
 
-const LIGHTS: [string, string][] = [
-  ["home/light-1.jpg", "신부 대기실 창가"],
-  ["home/light-2.jpg", "본식 홀 조명"],
-  ["home/light-3.jpg", "야외 햇빛"],
+// 아이콘: 한눈에 알아보게(2026-12-09 대표님)
+const LIGHTS: [string, string, LucideIcon][] = [
+  ["home/light-1.jpg", "신부 대기실 창가", AppWindow],
+  ["home/light-2.jpg", "본식 홀 조명", Lamp],
+  ["home/light-3.jpg", "야외 햇빛", Sun],
 ];
 
+const STEP_ICONS: LucideIcon[] = [FolderUp, SlidersHorizontal, Download];
 const STEPS: { title: string; body: string; img: string; alt: string }[] = [
   { title: "촬영 폴더 올리기", body: "카메라 JPG를 폴더째 올린 뒤 사진 분석을 시작하면, 같은 빛에서 찍힌 사진끼리 장면으로 묶어요.",
     img: "home/step-upload.jpg", alt: "업로드 화면" },
@@ -57,11 +60,11 @@ const STEPS: { title: string; body: string; img: string; alt: string }[] = [
     img: "home/step-download.jpg", alt: "다운로드 화면" },
 ];
 
-const SAFE: [string, string][] = [
-  ["결과물", COPY.output],
-  ["보관", COPY.retention],
-  ["학습", COPY.noTraining],
-  ["얼굴", COPY.faces],
+const SAFE: [string, string, LucideIcon][] = [
+  ["결과물", COPY.output, ImageIcon],
+  ["보관", COPY.retention, CalendarClock],
+  ["학습", COPY.noTraining, ShieldCheck],
+  ["얼굴", COPY.faces, ScanFace],
 ];
 
 export function Landing({ signedIn }: { signedIn: boolean }) {
@@ -74,8 +77,8 @@ export function Landing({ signedIn }: { signedIn: boolean }) {
       <header className="sticky top-0 z-30 border-b border-line bg-page/85 backdrop-blur-md">
         <nav className={`${BOX} flex h-[60px] items-center gap-4 sm:gap-6`} aria-label="주 메뉴">
           <Link href="/" aria-label="한톤 처음 화면" className="mr-1 shrink-0"><Logo /></Link>
-          <Link href="/guide" className="hidden text-[14px] text-text-2 hover:text-text sm:inline">사용 설명서</Link>
-          <a href="#price" className="text-[14px] text-text-2 hover:text-text">가격</a>
+          <Link href="/guide" className="hidden items-center gap-1.5 text-[14px] text-text-2 hover:text-text sm:flex"><BookOpen className="size-4" aria-hidden />사용 설명서</Link>
+          <a href="#price" className="flex items-center gap-1.5 text-[14px] text-text-2 hover:text-text"><Tag className="hidden size-4 sm:block" aria-hidden />가격</a>
           <span className="flex-1" />
           <div className="flex items-center gap-2.5 sm:gap-4">
             <ThemeToggle />
@@ -111,10 +114,10 @@ export function Landing({ signedIn }: { signedIn: boolean }) {
               천{NB}장 넘는 사진을 한 톤으로 맞추는 데 손이 많이 가요.
             </p>
             <ul className="mt-10 grid grid-cols-3 gap-3 sm:gap-5">
-              {LIGHTS.map(([img, label]) => (
+              {LIGHTS.map(([img, label, I]) => (
                 <li key={img}>
                   <BrandImg name={img} alt={label} className="aspect-[3/2] w-full rounded-[12px] sm:rounded-[14px]" />
-                  <p className="mt-2.5 text-[13px] text-text-2 sm:text-[14px]">{label}</p>
+                  <p className="mt-2.5 flex items-center gap-1.5 text-[13px] text-text-2 sm:text-[14px]"><I className="hidden size-4 shrink-0 sm:block" aria-hidden />{label}</p>
                 </li>
               ))}
             </ul>
@@ -125,14 +128,19 @@ export function Landing({ signedIn }: { signedIn: boolean }) {
         <section className={`${BOX} py-20 lg:py-24`}>
           <h2 className={H2}>이렇게 써요</h2>
           <ol className="mt-10 grid gap-10 md:grid-cols-3 md:gap-6">
-            {STEPS.map((s, i) => (
+            {STEPS.map((s, i) => {
+              const I = STEP_ICONS[i];
+              return (
               <li key={s.img}>
                 <BrandImg name={s.img} alt={s.alt} className="aspect-[16/10] w-full rounded-[14px] border border-line" />
-                <p className="mt-5 text-[13px] font-semibold text-text-3 tnum">{i + 1}</p>
+                <p className="mt-5 flex items-center gap-2.5 text-[13px] font-semibold text-text-3 tnum">
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-raised text-text" aria-hidden><I className="size-5" /></span>{i + 1}단계
+                </p>
                 <h3 className="mt-1 text-[18px] font-semibold leading-snug">{s.title}</h3>
                 <p className="mt-2 text-[15px] leading-relaxed text-text-2">{s.body}</p>
               </li>
-            ))}
+              );
+            })}
           </ol>
           <div className="mt-10 flex flex-wrap items-center gap-x-6 gap-y-2">
             <Link href="/guide" className="text-[15px] font-semibold text-text underline-offset-4 hover:underline">사용 설명서 자세히 보기 →</Link>
@@ -144,6 +152,7 @@ export function Landing({ signedIn }: { signedIn: boolean }) {
         <section className="bg-bg py-20 lg:py-24">
           <div className={`${BOX} grid gap-5 lg:grid-cols-2`}>
             <article className="flex flex-col rounded-[18px] bg-panel p-6 shadow-card sm:p-8">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-raised text-text mb-4" aria-hidden><Layers className="size-5" /></span>
               <h2 className="text-[22px] font-bold leading-[1.3] tracking-[-0.02em]">{COPY.edge.replace("수천 장", `수천${NB}장`)}</h2>
               <p className={`mt-3 ${BODY}`}>
                 라이트룸 프리셋처럼 모든 사진에 같은 값을 한 번에 덮지 않아요.
@@ -167,6 +176,7 @@ export function Landing({ signedIn }: { signedIn: boolean }) {
             </article>
             <article className="flex flex-col rounded-[18px] bg-panel p-6 shadow-card sm:flex-row sm:gap-8 sm:p-8">
               <div className="min-w-0 flex-1">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-raised text-text mb-4" aria-hidden><Heart className="size-5" /></span>
                 <h2 className="text-[22px] font-bold leading-[1.3] tracking-[-0.02em]">신랑·신부 셀렉 링크</h2>
                 <p className={`mt-3 ${BODY}`}>
                   링크와 비밀번호 4자리만 보내면 신랑·신부가 휴대폰에서 사진을 보고 하트로 골라요. 가입은 필요 없어요.
@@ -186,9 +196,9 @@ export function Landing({ signedIn }: { signedIn: boolean }) {
         <section className={`${BOX} py-20 lg:py-24`}>
           <h2 className={H2}>받는 것과 사진 보관</h2>
           <dl className="mt-8 grid gap-x-10 gap-y-6 sm:grid-cols-2">
-            {SAFE.map(([k, v]) => (
+            {SAFE.map(([k, v, I]) => (
               <div key={k} className="border-t border-line pt-4">
-                <dt className="text-[13px] font-semibold text-text-3">{k}</dt>
+                <dt className="flex items-center gap-1.5 text-[13px] font-semibold text-text-3"><I className="size-4" aria-hidden />{k}</dt>
                 <dd className="mt-1.5 text-[16px] leading-relaxed text-text">{v}</dd>
               </div>
             ))}
