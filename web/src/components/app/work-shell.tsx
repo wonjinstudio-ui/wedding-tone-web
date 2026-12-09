@@ -10,9 +10,10 @@ import { Check } from "lucide-react";
 import { cn } from "cn";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { Kbd, Logo } from "./bits";
+import { Kbd, LoadError, Logo } from "./bits";
 import { ThemeToggle } from "./theme";
-import { fmt, type Wedding } from "@/lib/api";
+import { FeedbackButton } from "./feedback";
+import { FEATURES, fmt, type Wedding } from "@/lib/api";
 import { LIST } from "@/lib/entry";
 import { usePrefs, useWedding, type Canvas } from "@/lib/hooks";
 
@@ -35,11 +36,11 @@ const CANVAS: { key: Canvas; label: string; swatch: string }[] = [
 
 export const SHORTCUTS: { group: string; items: [string[], string][] }[] = [
   { group: "어디서나", items: [[["?"], "단축키 표"], [["Space"], "누르는 동안 원본 보기"], [["Z"], "100% 확대"], [["["], "왼쪽 패널 접기"], [["]"], "오른쪽 패널 접기"]] },
-  { group: "흔들린 것 같은 사진 보기 (전체 확인에서)", items: [[["X"], "제외"], [["Enter"], "남기기"], [["Backspace"], "이전 사진"]] },
-  { group: "기준 사진", items: [[["↑", "↓"], "조정할 슬라이더 고르기"], [["←", "→"], "고른 슬라이더 값 바꾸기"], [["Shift", "←", "→"], "5배씩 바꾸기"], [["W"], "흰색 찍기(누른 곳을 흰색으로)"]] },
+  ...(FEATURES.blurSuspects ? [{ group: "흔들린 것 같은 사진 보기 (전체 확인에서)", items: [[["X"], "제외"], [["Enter"], "남기기"], [["Backspace"], "이전 사진"]] as [string[], string][] }] : []),
+  { group: "기준 사진", items: [[["↑", "↓"], "조정할 슬라이더 고르기"], [["←", "→"], "고른 슬라이더 값 바꾸기"], [["Shift", "←", "→"], "5배씩 바꾸기"], [["A"], "자동 값 넣기(작가님 평소 손)"], [["W"], "화이트 밸런스 찍기(누른 곳을 흰색으로)"], [["Enter"], "버려질 장면: 살리기"], [["X"], "버려질 장면: 다시 버리기"], [["⌘ / Ctrl", "Z"], "되돌리기 (Shift 더하면 다시 하기)"]] },
   { group: "직접 맞추기", items: [[["↑", "↓"], "밝기 ±1/6스톱"], [["←", "→"], "색온도 (→ 따뜻하게)"], [[",", "."], "틴트 초록 / 마젠타"],
-    [["Shift"], "누른 채 위 키 → 3배씩"], [["0"], "이 사진 처음 값으로"], [["Enter"], "저장하고 다음"], [["Backspace"], "이전 사진"], [["X"], "이 사진 제외"]] },
-  { group: "전체 확인", items: [[["←", "→", "↑", "↓"], "사진 이동"], [["X"], "제외 / 다시 넣기"], [["O"], "원본 보기 켜고 끄기"]] },
+    [["Shift"], "누른 채 위 키 → 3배씩"], [["0"], "이 사진 처음 값으로"], [["Enter"], "저장하고 다음"], [["Backspace"], "이전 사진"], [["X"], "이 사진 제외"], [["⌘ / Ctrl", "Z"], "되돌리기"]] },
+  { group: "전체 확인", items: [[["←", "→", "↑", "↓"], "사진 이동"], [["Enter"], "한 장 크게 보기"], [["Esc"], "격자로 돌아가기"], [["X"], "제외 / 다시 넣기"], [["O"], "원본 보기 켜고 끄기"]] },
 ];
 
 /** 단계가 끝났는지(지난 단계에 초록 체크) */
@@ -158,12 +159,14 @@ export function WorkShell({ children }: { children: React.ReactNode }) {
               </Tooltip>
             ))}
           </div>
+          <FeedbackButton weddingId={id} compact />
           <ThemeToggle />
           <div ref={setSlot} className="ml-1.5 flex items-center empty:hidden" />
         </div>
       </header>
       <NextSlot.Provider value={slot}>
-        <div className="min-h-0 flex-1">{current >= 1 && current <= 4 && stage && !prepared ? <NotReady id={id} stage={stage} /> : current >= 1 && current <= 4 && !stage ? null : children}</div>
+        <div className="min-h-0 flex-1">{current >= 1 && current <= 4 && stage && !prepared ? <NotReady id={id} stage={stage} />
+          : current >= 1 && current <= 4 && !stage ? (w.isError ? <LoadError onRetry={() => void w.refetch()} /> : null) : children}</div>
       </NextSlot.Provider>
 
       <Dialog open={help} onOpenChange={setHelp}>

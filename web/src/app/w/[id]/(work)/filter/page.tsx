@@ -1,5 +1,5 @@
 "use client";
-// ⑧ 필터: 왼쪽 목록 · 가운데 크게 · 오른쪽 히스토그램·피부 톤·'필터 조정'(강도 + 세부 9개). DESIGN.md 12절 · 2026-12-08 작업 화면 틀(WorkLayout)로
+// ⑧ 필터: 왼쪽 목록 · 가운데 크게 · 오른쪽 피부 톤·'필터 조정'(강도 + 세부 9개). DESIGN.md 12절 · 2026-12-08 작업 화면 틀(WorkLayout)로
 // 2026-11-23: 기본 필터가 너무 세다는 작가 의견 → 엔진 기본값을 낮추고, 필터마다 수치를 조정해 저장(계정, /api/me/prefs).
 // 2026-11-25: 오른쪽 위 '피부 톤'(뽀얀·생기·따뜻한) — 필터와 따로 고르고 겹쳐 씀. 사람 분리의 피부 부분만 바뀜.
 import { useParams, useRouter } from "next/navigation";
@@ -10,7 +10,6 @@ import { Check } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { DesktopOnly, WorkLayout, WorkNext } from "@/components/app/work-shell";
-import { PhotoInfo } from "@/components/app/histogram";
 import { PhotoStage, useHoldSpace } from "@/components/app/photo-stage";
 import { SliderRow, sign, type SliderDef } from "@/components/app/slider-row";
 import { Kbd, PanelLabel } from "@/components/app/bits";
@@ -65,7 +64,9 @@ export default function FilterPage() {
   };
   const resetAll = () => { if (!look) return; const n = { ...lookAdj }; delete n[look]; set({ lookAdj: n }); };
   const spec = lookSpec(look, lookAdj, skin);
-  const { url } = usePreview(id, pid ?? null, { mode: "learn", edge: 1600, look: spec });
+  // 조정 없는 필터(이름만)나 필터 없음은 주소 그림(GET)과 같은 그림 → 같은 그림을 두 번 만들지 않게 조정했을 때만 따로 그림(2026-12-09)
+  const simple = spec === null || typeof spec === "string";
+  const { url } = usePreview(id, simple ? null : pid ?? null, { mode: "learn", edge: 1600, look: spec });
 
   const zones = zq.data ?? [];
   const left = (
@@ -114,13 +115,12 @@ export default function FilterPage() {
   );
 
   const center = pid !== undefined ? (
-    <PhotoStage src={url ?? renderUrl(id, pid, { mode: "learn", edge: 1600 })} beforeSrc={renderUrl(id, pid, { mode: "learn", edge: 1600 })} showBefore={held} label="필터 미리보기" />
+    <PhotoStage src={url ?? renderUrl(id, pid, { mode: "learn", edge: 1600, look: simple ? spec : null })} beforeSrc={renderUrl(id, pid, { mode: "learn", edge: 1600 })} showBefore={held} label="필터 미리보기" />
   ) : null;
 
   const right = (
     <div className="px-4 pb-6 pt-4">
-      <PhotoInfo id={id} name={null} src={url} />
-      <div className="mt-5">
+      <div>
             <PanelLabel>피부 톤</PanelLabel>
         <p className="mt-1 text-xs text-text-3">필터와 함께 써요. 사람 피부만 바뀌고 드레스·배경은 그대로예요.</p>
         <div className="mt-3 grid grid-cols-2 gap-1.5" role="radiogroup" aria-label="피부 톤">

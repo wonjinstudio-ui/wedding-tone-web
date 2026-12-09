@@ -7,6 +7,7 @@ set -euo pipefail
 set -a; source /etc/wsnap/wsnap.env; set +a
 D=/srv/wsnap
 HERE="$(cd "$(dirname "$0")" && pwd)"
+cd $D   # uv는 현재 폴더의 uv.toml을 찾음 → wsnap이 읽을 수 있는 폴더에서 실행(/root면 권한 오류)
 as() { sudo -u wsnap -H env PATH="/usr/local/bin:/usr/bin:/bin" UV_PYTHON_INSTALL_DIR=$D/.python "$@"; }
 
 echo "== 1/5 엔진(파이썬) 패키지"
@@ -27,6 +28,7 @@ echo "== 4/5 자동 실행·HTTPS·백업 설정"
 cp $HERE/systemd/*.service $HERE/systemd/*.timer /etc/systemd/system/
 sed "s/__DOMAIN__/${DOMAIN}/g" $HERE/Caddyfile > /etc/caddy/Caddyfile
 install -m 755 $HERE/backup.sh /usr/local/bin/wsnap-backup
+install -m 755 $HERE/hantone.sh /usr/local/bin/hantone   # 운영자 명령(초대·비밀번호 주소·의견)
 systemctl daemon-reload
 systemctl enable --now wsnap-engine wsnap-worker wsnap-api wsnap-web wsnap-backup.timer >/dev/null
 systemctl reload caddy || systemctl restart caddy

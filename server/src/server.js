@@ -9,6 +9,7 @@ import { authRoutes } from './auth.js';
 import { weddingRoutes, sweepExpired } from './weddings.js';
 import { shareRoutes } from './share.js';
 import { trialRoutes, sweepTrials } from './trial.js';
+import { feedbackRoutes } from './feedback.js';
 
 export function createApp(cfg = config) {
   const ctx = { cfg, db: openDbs(cfg), storage: makeStorage(cfg) };
@@ -18,6 +19,7 @@ export function createApp(cfg = config) {
   weddingRoutes(router);
   shareRoutes(router);
   trialRoutes(router);
+  feedbackRoutes(router);
 
   const server = http.createServer(async (req, res) => {
     const t0 = Date.now();

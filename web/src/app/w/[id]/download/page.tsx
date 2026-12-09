@@ -21,6 +21,7 @@ import { StepTrail } from "@/components/app/work-shell";
 export default function DownloadPage() {
   const { id } = useParams<{ id: string }>();
   const qc = useQueryClient();
+  const [askStop, stopEl] = useConfirm();   // 몇 분 걸린 내보내기를 한 번 잘못 눌러 잃지 않게(2026-12-09)
   const me = useMe();
   const wq = useWedding(id);
   const linkOnly = wq.data?.wedding.stage === "link_only";   // 보관 기간이 끝나 원본·결과는 지우고 신랑·신부 링크만 남은 결혼식
@@ -94,6 +95,7 @@ export default function DownloadPage() {
 
   return (
     <OuterShell active="weddings" width="wide">
+      {stopEl}
       <div className="pt-8">
         <StepTrail id={id} wedding={w} />
         <h1 className="mt-3 text-[34px] font-bold leading-tight tracking-[-0.02em]">{w?.title ?? " "}</h1>
@@ -144,7 +146,11 @@ export default function DownloadPage() {
                 <Bar value={exportJob.progress} className="mt-3" />
                 <p className="mt-4 text-sm text-text-2">{COPY.leave}</p>
                 <button className="mt-5 text-sm text-text-2 underline underline-offset-4 hover:text-text"
-                  onClick={() => api.cancelJob(id, exportJob.id).then(() => qc.invalidateQueries({ queryKey: ["wedding", id] }))}>멈추기</button>
+                  onClick={async () => {
+                    if (!(await askStop({ title: "파일 만들기를 멈출까요?", body: "지금까지 만든 부분은 버려지고, 다시 만들면 처음부터 시작해요.", ok: "멈추기", cancel: "계속 만들기", danger: true }))) return;
+                    try { await api.cancelJob(id, exportJob.id); await qc.invalidateQueries({ queryKey: ["wedding", id] }); }
+                    catch (x) { toast.error(x instanceof ApiError ? x.message : "멈추지 못했어요"); }
+                  }}>멈추기</button>
                 {doneJob && (
                   <p className="mt-5 border-t border-line pt-4 text-sm text-text-2">
                     먼저 만든 파일도 그대로 다운로드할 수 있어요.{" "}

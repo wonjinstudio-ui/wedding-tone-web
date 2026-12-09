@@ -3,6 +3,7 @@ Description=한톤 웹 화면 (Next.js 완성본)
 After=network.target
 
 [Service]
+LimitNOFILE=65536
 User=wsnap
 WorkingDirectory=/srv/wsnap/app/web/web
 EnvironmentFile=/etc/wsnap/wsnap.env

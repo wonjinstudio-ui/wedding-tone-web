@@ -2,6 +2,8 @@
 // 여러 화면에서 쓰는 작은 부품. DESIGN.md 7절 · 2026-11-23 개편: 장식 빼기(알약 배지·깜빡이는 점·네모 로고 없음)
 import { cn } from "cn";
 import { useState } from "react";
+import { CircleHelp } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { stageLine, type StageInput, type StageTone } from "@/lib/stage";
 
 /** 로고: 겹친 두 반지 + "한톤"(Pretendard 700, 16px). 2026-12-08 개편 */
@@ -46,13 +48,13 @@ export function StageLine({ w, className }: { w: StageInput; className?: string 
   );
 }
 
-const BADGE = { ref: "기준", fixed: "맞춤", shaky: "흔들림?", excluded: "제외됨" } as const;
+const BADGE = { ref: "기준", fixed: "맞춤", shaky: "흔들림?", dark: "어두움?", kept: "살림", excluded: "제외됨" } as const;
 
 /** 사진 위 작은 표시. 사진 위라 모드와 상관없이 읽히게 반투명 바탕 */
 export function PhotoBadge({ kind, className }: { kind: keyof typeof BADGE; className?: string }) {
   return (
     <span className={cn("inline-flex h-[18px] items-center rounded-[4px] px-1.5 text-[10.5px] font-semibold leading-none backdrop-blur-sm",
-      "bg-white/90 text-neutral-900 dark:bg-black/65 dark:text-white", kind === "shaky" && "text-warn-fg dark:text-warn-fg", className)}>
+      "bg-white/90 text-neutral-900 dark:bg-black/65 dark:text-white", (kind === "shaky" || kind === "dark") && "text-warn-fg dark:text-warn-fg", kind === "kept" && "text-success-fg dark:text-success-fg", className)}>
       {BADGE[kind]}
     </span>
   );
@@ -108,4 +110,21 @@ export function LoadError({ message, onRetry, children }: { message?: string; on
 /** 패널 안 작은 제목(작업 화면) */
 export function PanelLabel({ children, className }: { children: React.ReactNode; className?: string }) {
   return <h2 className={cn("text-xs font-semibold tracking-[0.02em] text-text-3", className)}>{children}</h2>;
+}
+
+/** 물음표 아이콘에 마우스를 올리거나 포커스하면 설명이 뜸(2026-12-09: 설명 글이 패널 자리를 차지하지 않게).
+ *  버튼 안에 넣을 때는 focusable={false} — 버튼 안 버튼이 되지 않게 하고, 누르면 버튼이 눌리지 않게 막음. */
+export function HelpTip({ label, children, focusable = true }: { label: string; children: React.ReactNode; focusable?: boolean }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger render={
+        <span role="img" aria-label={`${label} 설명`} tabIndex={focusable ? 0 : -1}
+          onClick={(e) => { e.stopPropagation(); e.preventDefault(); }}
+          className="inline-grid size-4 shrink-0 cursor-help place-items-center rounded-full text-text-3 hover:text-text focus-visible:text-text">
+          <CircleHelp className="size-3.5" />
+        </span>
+      } />
+      <TooltipContent side="top" className="block max-w-64 text-left leading-relaxed">{children}</TooltipContent>
+    </Tooltip>
+  );
 }

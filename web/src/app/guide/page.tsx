@@ -6,7 +6,7 @@ import { Camera, Heart, Upload, Zap } from "lucide-react";
 import { OuterShell } from "@/components/app/outer-shell";
 import { BrandImg } from "@/components/app/bits";
 import { SHORTCUTS } from "@/components/app/work-shell";
-import { COPY } from "@/lib/api";
+import { COPY, FEATURES } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { FileCard, NameRowsPair, NameTips } from "@/components/app/name-guide";
 import { GUIDE_FAQ } from "@/content/faq";
@@ -205,10 +205,10 @@ export default function GuidePage() {
                 <Steps items={[
                   ["왼쪽에서 장면을 골라요.", "① 장면 목록 · 끝난 장면엔 ✓"],
                   ["오른쪽 슬라이더로 보정해요.", <>② 노출·색온도·틴트·대비… <K>↑</K><K>↓</K>로 고르고 <K>←</K><K>→</K>로 조정</>],
-                  ["흰 드레스나 벽을 찍어 색을 맞출 수 있어요.", <>③ <b>흰색 찍기</b> 버튼(<K>W</K>)</>],
+                  ["흰 드레스나 벽을 찍어 색을 맞출 수 있어요.", <>③ <b>화이트 밸런스 찍기</b> 버튼(<K>W</K>)</>],
                   [<b key="b">저장하고 다음 장면 →</b>, "④ 모든 장면이 끝나면 다음 단계로"],
                 ]} />
-                <Tip><b>더 나은 사진이 있으면</b> &apos;다른 사진을 기준으로 바꾸기&apos;로 바꿀 수 있어요. 지난 결혼식에 쓴 값은 <b>지난 보정값 불러오기</b>로 가져와요.</Tip>
+                <Tip><b>자동</b> 버튼(<K>A</K>)을 누르면 작가님이 평소 맞추던 손을 따라 대략 맞춰 줘요. 저장할수록 작가님 손에 가까워져요. <b>더 나은 사진이 있으면</b> 장면 옆 &apos;다시 고르기&apos;로 바꿀 수 있고, 지난 결혼식에 쓴 값은 <b>지난 보정값 불러오기</b>로 가져와요. 조명이 안 터져 어두운 사진은 장면 목록 맨 아래 <b>버려질 장면</b>에 모여 톤 작업 없이 다운로드에서 빠지고, 멀쩡하면 <b>살리기</b>(<K>Enter</K>)로 되돌려요.</Tip>
               </div>
               <div className="relative">
                 <div className={MINI}>
@@ -226,7 +226,7 @@ export default function GuidePage() {
                       {[["노출", 60], ["색온도", 46], ["틴트", 54], ["대비", 55], ["하이라이트", 33]].map(([n, k]) => (
                         <div key={n} className="my-1.5">{n}<div className="relative mt-1 h-0.5 rounded-sm bg-white/35"><span className="absolute -top-[3px] size-2 rounded-full bg-current" style={{ left: `${k}%` }} /></div></div>
                       ))}
-                      <div className="mt-2.5 rounded bg-white/20 p-1 text-center">흰색 찍기</div>
+                      <div className="mt-2.5 rounded bg-white/20 p-1 text-center">화이트 밸런스 찍기</div>
                       <div className="mt-1 rounded bg-[oklch(0.93_0_0)] p-1 text-center font-bold text-black">저장하고 다음 →</div>
                     </div>
                   </div>
@@ -274,7 +274,8 @@ export default function GuidePage() {
                 <Body>적용된 결과를 장면별로 한눈에 봐요. 사진 왼쪽 위 작은 글자가 상태예요.</Body>
                 <div className="mt-[18px] grid gap-2">
                   {([["기준", undefined, "그 장면의 기준 사진"], ["맞춤", undefined, "작가님이 직접 맞춘 사진(다시 적용해도 그대로)"],
-                    ["흔들림?", "warn", "흔들린 것 같은 사진 — 직접 보고 판단해 주세요"], ["제외됨", "dim", "다운로드에서 빠지는 사진(흐리게 보여요)"]] as const).map(([b, tone, d]) => (
+                    ...(FEATURES.blurSuspects ? [["흔들림?", "warn", "흔들린 것 같은 사진 — 직접 보고 판단해 주세요"] as const] : []),
+                    ["제외됨", "dim", "다운로드에서 빠지는 사진(흐리게 보여요)"]] as const).map(([b, tone, d]) => (
                     <div key={b} className="grid grid-cols-[74px_1fr] items-center gap-3 text-[14.5px] text-text-2"><Badge tone={tone}>{b}</Badge>{d}</div>
                   ))}
                 </div>

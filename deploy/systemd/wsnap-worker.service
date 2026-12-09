@@ -3,6 +3,7 @@ Description=한톤 워커 (분석·옮기기·내보내기·삭제)
 After=network.target
 
 [Service]
+LimitNOFILE=65536
 User=wsnap
 WorkingDirectory=/srv/wsnap/app/engine
 EnvironmentFile=/etc/wsnap/wsnap.env

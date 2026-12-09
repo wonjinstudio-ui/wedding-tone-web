@@ -2,8 +2,8 @@
 // ① 가입·로그인 폼(2026-12-08 메인 페이지 계획 Task 5로 줄임). 가운데 한 칸: 로고(→ /) · 카카오 → 구글 → 이메일 · 동의 · '가입 없이 먼저 해 보기'. 서비스 소개는 / · /about(components/home). DESIGN.md 12절
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -12,6 +12,8 @@ import { Logo } from "@/components/app/bits";
 import { ThemeToggle } from "@/components/app/theme";
 import { api, ApiError, COPY } from "@/lib/api";
 import { LIST } from "@/lib/entry";
+import { CONTACT_EMAIL, contactReady } from "@/lib/contact";
+import { cleanInvite, INVITE_KEY, oauthStart } from "@/lib/invite";
 
 const LOGIN_ERRORS: Record<string, string> = {
   expired: "로그인 요청이 만료됐거나 맞지 않아요. 다시 시도해 주세요.",
@@ -19,13 +21,30 @@ const LOGIN_ERRORS: Record<string, string> = {
   profile: "카카오·Google에서 사용자 정보를 받지 못했어요. 다시 시도해 주세요.",
   empty: "카카오·Google 사용자 정보가 비어 있어요. 이메일로 가입해 주세요.",
   deleted: "계정을 지웠어요. 올린 사진과 결과도 곧 모두 지워져요.",
+  invite: "베타 기간에는 초대받은 작가님만 가입할 수 있어요. 받은 초대 주소로 들어와 주세요. 코드를 이미 썼다면 이메일로 로그인해 주세요.",
 };
 
 export function LoginForm() {
   const router = useRouter();
   const qc = useQueryClient();
   const params = useSearchParams();
-  const [mode, setMode] = useState<"login" | "signup">(params.get("mode") === "signup" ? "signup" : "login");   // 체험 화면에서 오면 가입부터
+  // 체험 화면이나 초대 주소에서 오면 가입부터
+  const [mode, setMode] = useState<"login" | "signup">(params.get("mode") === "signup" || params.get("invite") ? "signup" : "login");
+  // 베타 초대 코드(2026-12-09): 주소의 코드를 기억해 두고, 체험에 갔다 와서 주소에 없으면 기억해 둔 코드를 씀
+  const [invite, setInvite] = useState(() => cleanInvite(params.get("invite")));
+  useEffect(() => {
+    const fromUrl = cleanInvite(params.get("invite"));
+    try {
+      if (fromUrl) localStorage.setItem(INVITE_KEY, fromUrl);
+      else { const saved = cleanInvite(localStorage.getItem(INVITE_KEY)); if (saved) setInvite(saved); }   // eslint-disable-line react-hooks/set-state-in-effect -- 브라우저 저장소는 그린 뒤에만 읽을 수 있음
+    } catch { /* 저장소를 막은 브라우저: 주소의 코드만 씀 */ }
+  }, [params]);
+  const opts = useQuery({ queryKey: ["auth-options"], queryFn: api.authOptions, staleTime: 600_000 });
+  const inviteOnly = !!opts.data?.invite_only;
+  // 키가 없는 버튼은 숨김(누르면 오류 화면이던 것). 설정을 못 읽었으면(서버 재시작 중 등) 둘 다 보임
+  const social = opts.isError ? { kakao: true, google: true } : { kakao: !!opts.data?.kakao, google: !!opts.data?.google };
+  const inviteBad = invite.trim() !== "" && !cleanInvite(invite);
+  const [forgot, setForgot] = useState(false);
   const [email, setEmail] = useState("");
   const [pw, setPw] = useState("");
   // 주소의 ?error= 는 정해 둔 코드만 문장으로 바꿈. 아무 글이나 넣어도 화면에 공식 안내처럼 뜨던 것 막음(2026-12-08 점검)
@@ -40,7 +59,11 @@ export function LoginForm() {
     e.preventDefault();
     setErr(null); setBusy(true);
     try {
-      if (mode === "login") await api.login(email, pw); else await api.signup(email, pw, agree);
+      if (mode === "login") await api.login(email, pw);
+      else {
+        await api.signup(email, pw, agree, cleanInvite(invite) || undefined);
+        try { localStorage.removeItem(INVITE_KEY); } catch { /* 없음 */ }
+      }
       qc.clear();   // 다른 계정의 결혼식 목록이 캐시에서 잠깐 보이지 않게(세션이 끝난 뒤 다른 계정으로 들어올 때)
       router.replace(LIST);
     } catch (x) {
@@ -52,8 +75,10 @@ export function LoginForm() {
   const why = mode !== "signup" ? ""
     : !email ? (pw ? "이메일을 넣어 주세요" : "")
     : pw.length < 8 ? `비밀번호를 8자 이상 넣어 주세요${pw ? ` (지금 ${pw.length}자)` : ""}`
-    : !agree ? "약관 동의에 체크해 주세요" : "";
-  const blocked = !email || pw.length < (mode === "signup" ? 8 : 1) || (mode === "signup" && !agree);
+    : !agree ? "약관 동의에 체크해 주세요"
+    : inviteOnly && inviteBad ? "초대 코드는 영문과 숫자만이에요. 받은 주소의 코드를 그대로 넣어 주세요"
+    : inviteOnly && !cleanInvite(invite) ? "초대 코드를 넣어 주세요" : "";
+  const blocked = !email || pw.length < (mode === "signup" ? 8 : 1) || (mode === "signup" && (!agree || (inviteOnly && !cleanInvite(invite))));
   return (
     <main className="relative flex min-h-screen flex-col justify-center bg-page px-6 py-16 text-text sm:px-12">
       <ThemeToggle className="absolute right-5 top-5" />
@@ -62,15 +87,16 @@ export function LoginForm() {
         <h1 className="text-[28px] font-bold tracking-[-0.02em]">{mode === "login" ? "로그인" : "이메일로 가입하기"}</h1>
         <p className="mt-1.5 text-[14px] text-text-2">{COPY.trial} {COPY.noPay}</p>
 
+        {(social.kakao || social.google) && <>
         <div className="mt-7 space-y-2.5">
-          <a href="/api/auth/kakao/start"
+          {social.kakao && <a href={oauthStart("kakao", invite)}
             className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#FEE500] text-[15px] font-semibold text-black/85 transition hover:brightness-95">
             <KakaoIcon /> 카카오로 계속하기
-          </a>
-          <a href="/api/auth/google/start"
+          </a>}
+          {social.google && <a href={oauthStart("google", invite)}
             className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-line-strong/50 bg-page text-[15px] font-medium transition hover:bg-hover">
             <GoogleIcon /> Google로 계속하기
-          </a>
+          </a>}
         </div>
 
         <p className="mt-3 text-center text-xs text-text-3">
@@ -81,6 +107,8 @@ export function LoginForm() {
         <div className="my-6 flex items-center gap-3 text-xs text-text-3">
           <span className="h-px flex-1 bg-line" /> 또는 이메일로 <span className="h-px flex-1 bg-line" />
         </div>
+        </>}
+        {!(social.kakao || social.google) && <div className="h-7" />}
 
         <form onSubmit={submit} className="space-y-4" noValidate>
           <div className="space-y-1.5">
@@ -93,12 +121,34 @@ export function LoginForm() {
             <Input id="pw" type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} required minLength={8}
               value={pw} onChange={(e) => setPw(e.target.value)} className="h-12 rounded-xl border-line-strong/50 bg-page px-4 text-md" />
           </div>
+          {mode === "login" && (
+            <div className="-mt-1 text-right">
+              <button type="button" onClick={() => setForgot(!forgot)} aria-expanded={forgot} className="text-[13px] text-text-2 underline-offset-4 hover:text-text hover:underline">
+                비밀번호를 잊으셨나요?
+              </button>
+              {forgot && (
+                <p className="mt-2 rounded-[10px] bg-raised p-3 text-left text-[13px] leading-relaxed text-text-2">
+                  가입한 이메일 주소를 적어{" "}
+                  {contactReady() ? <a href={`mailto:${CONTACT_EMAIL}`} className="font-medium text-text underline underline-offset-2">{CONTACT_EMAIL}</a> : <b className="font-medium text-text">{CONTACT_EMAIL}</b>}
+                  로 보내 주세요. 비밀번호를 다시 만드는 링크를 보내 드려요.
+                </p>
+              )}
+            </div>
+          )}
+          {mode === "signup" && inviteOnly && (
+            <div className="space-y-1.5">
+              <Label htmlFor="invite" className="text-sm text-text-2">초대 코드</Label>
+              <Input id="invite" autoComplete="off" spellCheck={false} value={invite} onChange={(e) => setInvite(e.target.value)}
+                className="h-12 rounded-xl border-line-strong/50 bg-page px-4 font-mono text-md" />
+              {!invite.trim() && <p className="text-[13px] text-text-3">베타 기간에는 초대받은 작가님만 가입할 수 있어요. 받은 초대 주소로 들어오면 코드가 저절로 들어가요.</p>}
+            </div>
+          )}
           {mode === "signup" && (
             <label className="flex items-start gap-2.5 text-sm text-text-2">
               <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} aria-label="이용 약관과 개인정보 처리방침에 동의합니다(필수)" className="mt-0.5 size-4 accent-[var(--text)]" />
               <span>
                 <Link href="/terms" target="_blank" className="font-medium text-text underline underline-offset-2">이용 약관</Link>과{" "}
-                <Link href="/privacy" target="_blank" className="font-medium text-text underline underline-offset-2">개인정보 처리방침</Link>(사진의 국외 서버 처리 포함)에 동의합니다 <span className="text-text-3">(필수)</span>
+                <Link href="/privacy" target="_blank" className="font-medium text-text underline underline-offset-2">개인정보 처리방침</Link>에 동의합니다 <span className="text-text-3">(필수)</span>
               </span>
             </label>
           )}

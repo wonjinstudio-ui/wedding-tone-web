@@ -58,10 +58,18 @@ function view(ctx, w) {
 }
 
 // ---------- 결혼식 ----------
-function list(ctx, req, res) {
+async function list(ctx, req, res) {
   const u = requireUser(ctx, req);
   const rows = ctx.db.app.all('SELECT * FROM weddings WHERE user_id=? AND deleted_at IS NULL ORDER BY created_at DESC', u.id);
-  send(res, 200, { weddings: rows.map((w) => view(ctx, w)) });
+  const out = rows.map((w) => view(ctx, w));
+  // 보정 중인 결혼식은 '다음 할 일'(기준 사진·직접 맞추기·전체 확인)로 바로 가게 진행 상태를 붙임(2026-12-09 점검:
+  // 목록에는 없어서 기준 사진을 하나도 저장하지 않았는데도 전체 확인으로 갔음). 엔진이 늦거나 꺼져 있으면 붙이지 않음
+  await Promise.all(out.filter((w) => w.stage === 'editing').map(async (w) => {
+    const r = await Promise.race([engine(ctx, 'GET', `/v1/weddings/${w.id}/status`).catch(() => null),
+      new Promise((ok) => setTimeout(() => ok(null), 3000).unref())]);   // 목록이 엔진 때문에 늦지 않게 3초까지만
+    if (r?.ok) w.progress = await r.json().catch(() => undefined);
+  }));
+  send(res, 200, { weddings: out });
 }
 
 async function create(ctx, req, res) {
@@ -99,6 +107,7 @@ function forget(ctx, wid) {
 function remove(ctx, req, res, { id }) {
   const u = requireUser(ctx, req);
   const w = wedding(ctx, u, id);
+  needIdle(ctx, w);   // 분석·적용·파일 만들기 중에 지우면 작업과 지우기가 겹침 → 끝난 뒤에(화면도 그때만 '지우기'를 켬, 2026-12-09)
   forget(ctx, w.id);
   const job = submitJob(ctx.db, w.id, 'delete');
   send(res, 202, { ok: true, job });
@@ -133,10 +142,17 @@ async function deleteAccount(ctx, req, res) {
 }
 
 // ---------- 업로드 ----------
+// 분석을 시작하면 더 올릴 수 없음. 단, 분석이 실패했거나 멈췄으면 빠진 사진을 더 올리고 다시 분석(2026-12-09 대표님). 이미 올린 이름은 건너뜀.
+// 다시 분석하면 워커가 새로 올린 사진까지 받아 이어서 분석함(엔진은 이름으로 겹치지 않게 넣음).
+function canUpload(ctx, w, msg) {
+  const p = lastJob(ctx.db, w.id, 'prepare');
+  if (p && !['failed', 'canceled'].includes(p.state)) throw new HttpError(409, msg);
+  needIdle(ctx, w);
+}
 async function uploadPlan(ctx, req, res, { id }) {
   const u = requireUser(ctx, req);
   const w = wedding(ctx, u, id);
-  if (lastJob(ctx.db, w.id, 'prepare')) throw new HttpError(409, '이미 분석을 시작한 결혼식에는 사진을 더 올릴 수 없어요');
+  canUpload(ctx, w, '이미 분석을 시작한 결혼식에는 사진을 더 올릴 수 없어요');
   const b = await readJson(req, 1024 * 1024);
   const files = Array.isArray(b.files) ? b.files : [];
   if (!files.length) throw new HttpError(400, '올릴 파일 목록이 비었어요');
@@ -166,7 +182,7 @@ async function uploadFile(ctx, req, res, { id, name }) {
   const u = requireUser(ctx, req);
   const w = wedding(ctx, u, id);
   if (!NAME.test(name)) throw new HttpError(400, 'JPG 파일 이름이 아니에요');
-  if (lastJob(ctx.db, w.id, 'prepare')) throw new HttpError(409, '이미 분석을 시작했어요');
+  canUpload(ctx, w, '이미 분석을 시작했어요');
   await saveJpg(ctx, req, `uploads/${w.id}/${name}`);
   send(res, 200, { ok: true, name });
 }
@@ -358,10 +374,10 @@ export function engine(ctx, method, p, body, contentType = 'application/json') {
   }).catch(() => { throw new HttpError(503, '보정 엔진에 연결하지 못했어요'); });
 }
 
-async function relay(res, r) {
+async function relay(res, r, extra = {}) {
   const buf = Buffer.from(await r.arrayBuffer());
   send(res, r.status, r.headers.get('content-type')?.startsWith('application/json') ? JSON.parse(buf.toString('utf8')) : buf,
-    { 'Content-Type': r.headers.get('content-type') || 'application/octet-stream' });
+    { 'Content-Type': r.headers.get('content-type') || 'application/octet-stream', ...(r.ok ? extra : {}) });
 }
 
 function proxy({ write = false, withUser = false } = {}) {
@@ -380,20 +396,26 @@ function proxy({ write = false, withUser = false } = {}) {
       body = JSON.stringify(j);
     }
     const qs = url.searchParams.toString();
-    await relay(res, await engine(ctx, req.method, `/v1/weddings/${w.id}${rest}${qs ? '?' + qs : ''}`, body));
+    // 보정 전(카메라 JPG 그대로) 그림은 바뀌지 않음 → 브라우저가 하루 들고 있게(Space 원본 보기·버려질 장면·후보 사진, 2026-12-09).
+    // 적용 결과(learn 등)는 다시 적용하면 같은 주소로 그림이 바뀌므로 지금처럼 저장하지 않음
+    const keep = req.method === 'GET' && /^\/photos\/\d+\/render$/.test(rest) && url.searchParams.get('mode') === 'before';
+    await relay(res, await engine(ctx, req.method, `/v1/weddings/${w.id}${rest}${qs ? '?' + qs : ''}`, body),
+      keep ? { 'Cache-Control': 'private, max-age=86400' } : {});
   };
 }
 
 // 작가별 스타일 이어 쓰기(2026-11-25, 톤 보정 C2): 기준 컷을 저장하면 스타일 값(대비·채도·샤프닝·비네팅)을 계정에 기억해
 // 다음 결혼식의 첫 기준 컷에서 '지난 결혼식 스타일 값 가져오기'로 씀. 노출·색온도·틴트·하이라이트·섀도는 장면마다 달라서 뺌
 // (페르소나 시험 결혼식 3쌍: 같은 작가의 다음 결혼식 기준 컷과 스타일 값 차이 합 15~20 → 0~5).
-const STYLE_KEYS = ['contrast', 'saturation', 'sharpen', 'vignette'];
+// 2026-12-09: 색 균형(그림자·중간·밝은 부분 × 시안↔레드·마젠타↔그린·옐로↔블루)도 스타일 값
+const STYLE_KEYS = ['contrast', 'saturation', 'sharpen', 'vignette',
+  ...['sh', 'mid', 'hi'].flatMap((r) => ['r', 'g', 'b'].map((c) => `cb_${r}_${c}`))];
 async function putReference(ctx, req, res, params) {
   const u = requireUser(ctx, req);
   const w = wedding(ctx, u, params.id);
   needPrepared(ctx, w);
   needIdle(ctx, w);
-  const j = await readJson(req);
+  const j = { ...(await readJson(req)), user: u.id };           // 작가 기록은 로그인한 작가에게만(2026-12-09)
   const r = await engine(ctx, 'PUT', `/v1/weddings/${w.id}/zones/${encodeURIComponent(params.z)}/reference`, JSON.stringify(j));
   const s = j?.settings;
   if (r.ok && s && typeof s === 'object') {
@@ -479,13 +501,14 @@ export function weddingRoutes(router) {
     .add('GET', `${W}/exif/:name`, exif)
     .add('POST', `${W}/pay/dev`, devPay)
     // 엔진 API 중계(보정 화면)
-    .add('GET', `${W}/zones`, proxy())
+    .add('GET', `${W}/zones`, proxy({ withUser: true }))          // 장면마다 '자동' 값(작가 손, 2026-12-09)
     .add('GET', `${W}/zones/:z/candidates`, proxy())
     .add('PUT', `${W}/zones/:z/reference`, putReference)
     .add('GET', `${W}/fixes`, proxy())
     .add('PUT', `${W}/fixes/:pid`, proxy({ write: true }))
     .add('GET', `${W}/photos`, proxy())
     .add('GET', `${W}/suspects`, proxy())
+    .add('GET', `${W}/discards`, proxy())                         // 버려질 장면(2026-12-09)
     .add('PUT', `${W}/decisions/:pid`, proxy({ write: true }))
     .add('POST', `${W}/select-done`, proxy({ write: true }))
     .add('GET', `${W}/photos/:pid/render`, proxy({ withUser: true }))

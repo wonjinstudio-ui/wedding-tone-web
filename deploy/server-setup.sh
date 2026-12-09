@@ -40,7 +40,8 @@ echo "== 5/6 파이썬 3.13(uv)"
 if [[ ! -x /usr/local/bin/uv ]]; then
   curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin INSTALLER_NO_MODIFY_PATH=1 sh
 fi
-sudo -u wsnap env UV_PYTHON_INSTALL_DIR=/srv/wsnap/.python /usr/local/bin/uv python install 3.13
+# uv는 현재 폴더의 uv.toml을 찾음 → wsnap이 읽을 수 있는 폴더에서 실행(/root면 권한 오류)
+(cd /srv/wsnap && sudo -u wsnap -H env UV_PYTHON_INSTALL_DIR=/srv/wsnap/.python /usr/local/bin/uv python install 3.13)
 
 echo "== 6/6 설정 파일(/etc/wsnap/wsnap.env)·방화벽"
 if [[ ! -f /etc/wsnap/wsnap.env ]]; then

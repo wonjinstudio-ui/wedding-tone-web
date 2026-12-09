@@ -128,6 +128,31 @@ test('결혼식 만들기·남의 결혼식 못 봄·업로드 검사', async ()
   assert.equal(r.body.wedding.uploaded, 1);
 });
 
+test('분석이 실패하면 사진을 다시 올리고 다시 분석할 수 있음(2026-12-09)', async () => {
+  const w = (await call('POST', '/api/weddings', { token: A, json: { title: '다시 올리기' } })).body.wedding.id;
+  await call('POST', `/api/weddings/${w}/uploads`, { token: A, json: { files: [{ name: 'A1.JPG', size: jpg.length }] } });
+  assert.equal((await call('PUT', `/api/weddings/${w}/files/A1.JPG`, { token: A, raw: jpg })).status, 200);
+  const job = (await call('POST', `/api/weddings/${w}/analyze`, { token: A })).body.job;
+  // 분석 중에는 못 올림
+  assert.equal((await call('POST', `/api/weddings/${w}/uploads`, { token: A, json: { files: [{ name: 'A2.JPG', size: jpg.length }] } })).status, 409);
+  app.ctx.db.jobs.run("UPDATE jobs SET state='failed', error='깨진 사진' WHERE id=?", job);
+  assert.equal((await call('GET', `/api/weddings/${w}`, { token: A })).body.wedding.stage, 'analyze_failed');
+  // 실패 뒤에는 더 올릴 수 있고, 다시 분석
+  let r = await call('POST', `/api/weddings/${w}/uploads`, { token: A, json: { files: [{ name: 'A2.JPG', size: jpg.length }] } });
+  assert.equal(r.status, 200); assert.deepEqual(r.body.targets.map((t) => t.name), ['A2.JPG']);
+  assert.equal((await call('PUT', `/api/weddings/${w}/files/A2.JPG`, { token: A, raw: jpg })).status, 200);
+  assert.equal((await call('GET', `/api/weddings/${w}`, { token: A })).body.wedding.uploaded, 2);
+  assert.equal((await call('POST', `/api/weddings/${w}/analyze`, { token: A })).status, 202);
+  assert.equal((await call('GET', `/api/weddings/${w}`, { token: A })).body.wedding.stage, 'analyzing');
+  // 지우기: 분석 중에는 끝난 뒤에, 끝나면 바로 지워지고 목록에서 빠짐
+  assert.equal((await call('DELETE', `/api/weddings/${w}`, { token: A })).status, 409);
+  app.ctx.db.jobs.run("UPDATE jobs SET state='failed' WHERE wedding_id=? AND kind='prepare'", w);
+  assert.equal((await call('DELETE', `/api/weddings/${w}`, { token: B })).status, 404);
+  assert.equal((await call('DELETE', `/api/weddings/${w}`, { token: A })).status, 202);
+  assert.equal((await call('GET', `/api/weddings/${w}`, { token: A })).status, 404);
+  assert.ok(!(await call('GET', '/api/weddings', { token: A })).body.weddings.some((x) => x.id === w));
+});
+
 // 최소 EXIF JPG: FFD8 + APP1(Exif\0\0 + 리틀 엔디언 TIFF) — IFD0에 0x8769 → ExifIFD에 ISO·초점·조리개·노출
 function exifJpg({ iso, focal, fnumber, exposure }) {
   const t = Buffer.alloc(8 + 2 + 12 + 4 + 2 + 12 * 4 + 4 + 8 * 3);
@@ -174,18 +199,27 @@ test('작업 흐름: 분석 → 보정 화면 중계 → 학습 → 체험으로
   // 엔진 중계: 키를 붙이고, 렌더에는 작가 id를 넣음
   engineCalls = [];
   r = await call('GET', `/api/weddings/${wid}/zones`, { token: A });
-  assert.equal(r.status, 200); assert.equal(r.body.path, `/v1/weddings/${wid}/zones`);
+  assert.equal(r.status, 200); assert.equal(r.body.path.split("?")[0], `/v1/weddings/${wid}/zones`);
   r = await call('GET', `/api/weddings/${wid}/photos/7/render?mode=learn&edge=400`, { token: A });
   assert.equal(r.status, 200); assert.equal(r.headers.get('content-type'), 'image/jpeg');
+  assert.equal(r.headers.get('cache-control'), 'no-store');                                       // 적용 결과는 바뀔 수 있어 저장 안 함
   const meId = (await call('GET', '/api/me', { token: A })).body.user.id;
   assert.ok(engineCalls.every((c) => c.key === 'k123'));
+  assert.match(engineCalls[0].url, new RegExp(`user=${meId}`));       // 장면 목록의 '자동' 값은 작가 손을 따름(2026-12-09)
   assert.match(engineCalls[1].url, new RegExp(`user=${meId}`));
-  r = await call('PUT', `/api/weddings/${wid}/zones/0/reference`, { token: A, json: { settings: { exposure: 0.2, sharpen: 20, contrast: 5 } } });
+  r = await call('GET', `/api/weddings/${wid}/photos/7/render?mode=before&edge=320`, { token: A });   // 카메라 JPG 그대로는 안 바뀜 → 브라우저가 들고 있음
+  assert.equal(r.status, 200); assert.equal(r.headers.get('cache-control'), 'private, max-age=86400');
+  r = await call('GET', `/api/weddings/${wid}/discards`, { token: A });                          // 버려질 장면 목록(2026-12-09)
+  assert.equal(r.status, 200); assert.equal(r.body.path, `/v1/weddings/${wid}/discards`);
+  assert.equal((await call('GET', `/api/weddings/${wid}/discards`, { token: B })).status, 404);
+  r = await call('PUT', `/api/weddings/${wid}/zones/0/reference`, { token: A, json: { settings: { exposure: 0.2, sharpen: 20, contrast: 5 }, user: 'someone-else' } });
   assert.equal(r.status, 200);
   assert.deepEqual(JSON.parse(engineCalls.at(-1).body).settings, { exposure: 0.2, sharpen: 20, contrast: 5 });
+  assert.equal(JSON.parse(engineCalls.at(-1).body).user, meId);         // 작가 기록은 로그인한 작가에게만(보낸 user는 무시)
   // 작가별 스타일 이어 쓰기(C2): 기준 컷 스타일 값이 계정에 남고, 다른 작가에게는 없음. 화면에서 직접 바꿀 수는 없음
   let pr = (await call('GET', '/api/me/prefs', { token: A })).body.prefs.refStyle;
-  assert.deepEqual(pr.values, { contrast: 5, saturation: 0, sharpen: 20, vignette: 0 }); assert.equal(pr.wedding, wid);
+  const cb0 = Object.fromEntries(['sh', 'mid', 'hi'].flatMap((r) => ['r', 'g', 'b'].map((c) => [`cb_${r}_${c}`, 0])));   // 색 균형(2026-12-09)
+  assert.deepEqual(pr.values, { contrast: 5, saturation: 0, sharpen: 20, vignette: 0, ...cb0 }); assert.equal(pr.wedding, wid);
   assert.equal((await call('GET', '/api/me/prefs', { token: B })).body.prefs.refStyle, undefined);
   await call('PUT', '/api/me/prefs', { token: A, json: { refStyle: { wedding: 'x', title: 'x', values: {} } } });
   assert.equal((await call('GET', '/api/me/prefs', { token: A })).body.prefs.refStyle.wedding, wid);
@@ -474,7 +508,7 @@ test('가입 전 체험: 쿠키 하나로 올리기(최대 장수) → 분석 �
   assert.equal(r.body.stage, 'ready'); assert.equal(r.body.photos.length, 2); assert.equal(r.body.zones, 2);
   assert.deepEqual(r.body.warnings, ['색 경고']); assert.equal(r.body.nowb, false);
   const refs = engineCalls.filter((c) => c.method === 'PUT' && c.url.startsWith(`/v1/weddings/${tid}/zones/`));
-  assert.deepEqual(refs.map((c) => [c.url, JSON.parse(c.body)]), [[`/v1/weddings/${tid}/zones/0/reference`, { settings: {} }], [`/v1/weddings/${tid}/zones/1/reference`, { settings: {} }]]);
+  assert.deepEqual(refs.map((c) => [c.url, JSON.parse(c.body)]), [[`/v1/weddings/${tid}/zones/0/reference`, { auto: true }], [`/v1/weddings/${tid}/zones/1/reference`, { auto: true }]]);
   await call('GET', '/api/trial', { headers: C });
   assert.equal(engineCalls.filter((c) => c.method === 'PUT').length, 2);                               // 기준 컷은 한 번만
   r = await call('GET', '/api/trial/photos/2/render?mode=after&edge=99999', { headers: C });

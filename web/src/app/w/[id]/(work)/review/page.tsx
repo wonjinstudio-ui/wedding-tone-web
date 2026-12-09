@@ -1,6 +1,6 @@
 "use client";
 // ⑦ 전체 확인(2026-12-08 개편, 시안 screens-v4 작업 화면): 왼쪽 미리보기·장면·골라 보기 · 가운데 장면별 격자(2,000장도 가볍게 — 보이는 줄만 그림)/한 장/전후 비교
-// · 오른쪽 히스토그램·이 사진·이 사진만 따로 조정. 키: 화살표 이동 · Enter 한 장 · Esc 격자 · X 제외/다시 넣기 · O 원본 켜고 끄기 · Space 누르고 있으면 원본. DESIGN.md 12절
+// · 오른쪽 촬영 정보·이 사진·이 사진만 따로 조정. 키: 화살표 이동 · Enter 한 장 · Esc 격자 · X 제외/다시 넣기 · O 원본 켜고 끄기 · Space 누르고 있으면 원본. DESIGN.md 12절
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -14,7 +14,7 @@ import { DesktopOnly, WorkLayout, WorkNext } from "@/components/app/work-shell";
 import { PhotoStage, isTyping, useHoldSpace } from "@/components/app/photo-stage";
 import { SliderRow, sign, type SliderDef } from "@/components/app/slider-row";
 import { Kbd, LoadError, PanelLabel, PhotoBadge, Segmented } from "@/components/app/bits";
-import { PhotoInfo } from "@/components/app/histogram";
+import { PhotoInfo } from "@/components/app/photo-info";
 import { api, ApiError, FEATURES, renderUrl, type Photo } from "@/lib/api";
 import { useWedding, zoneColor } from "@/lib/hooks";
 
@@ -38,12 +38,10 @@ export default function ReviewPage() {
   const pq = useQuery({
     queryKey: ["photos", id],
     queryFn: async () => {
-      const out: Photo[] = [];
-      for (let off = 0; ; off += 1000) {
-        const r = await api.photos(id, { offset: off, limit: 1000 });
-        out.push(...r.items);
-        if (out.length >= r.total || !r.items.length) return out;
-      }
+      // 첫 쪽으로 전체 장수를 알고 나머지 쪽은 한꺼번에 받음(2,500장이면 3번 차례로 → 1번 + 2번 동시에)
+      const first = await api.photos(id, { offset: 0, limit: 1000 });
+      const rest = await Promise.all(Array.from({ length: Math.max(0, Math.ceil(first.total / 1000) - 1) }, (_, k) => api.photos(id, { offset: (k + 1) * 1000, limit: 1000 })));
+      return [first, ...rest].flatMap((r) => r.items);
     },
   });
   // 이 화면에서 바꾼 것(서버 저장 후 즉시 반영): 제외 여부, 따로 조정한 값
@@ -75,7 +73,7 @@ export default function ReviewPage() {
 
   const { rows, flat, zones } = useMemo(() => {
     const byZone = new Map<number, Photo[]>();
-    for (const p of photos) byZone.set(p.zone, [...(byZone.get(p.zone) ?? []), p]);
+    for (const p of photos) { const a = byZone.get(p.zone); if (a) a.push(p); else byZone.set(p.zone, [p]); }
     const rows: Row[] = []; const flat: Photo[] = []; const zones: { zone: number; n: number; row: number }[] = [];
     for (const [zone, ps] of [...byZone.entries()].sort((a, b) => a[0] - b[0])) {
       zones.push({ zone, n: ps.length, row: rows.length });
@@ -280,6 +278,7 @@ export default function ReviewPage() {
           );
         })}
       </div>
+      {!flat.length && pq.isLoading && <p role="status" className="pt-16 text-center text-sm text-on-canvas-2">사진을 불러오는 중…</p>}
       {!flat.length && pq.data && (
         <p className="pt-16 text-center text-sm text-on-canvas-2">{filter === "excluded" ? "제외한 사진이 없어요." : filter === "mine" ? "직접 맞추거나 따로 조정한 사진이 없어요." : "사진이 없어요."}</p>
       )}
@@ -295,15 +294,15 @@ export default function ReviewPage() {
       )}
       <div className="relative min-h-0 flex-1">
         {view === "grid" ? grid : sel && (view === "one" ? (
-          <PhotoStage key={sel.id} src={afterUrl(sel, 1600)} beforeSrc={beforeUrl(sel, 1600)} showBefore={held || allBefore} label={sel.name} />
+          <PhotoStage key={sel.id} src={afterUrl(sel, 1600)} beforeSrc={beforeUrl(sel, 1600)} showBefore={held || allBefore} label={sel.name} caption={<PhotoInfo id={id} name={sel.name} />} />
         ) : (
           <div className="grid h-full grid-cols-2">
             <div className="relative min-w-0 border-r border-line/60">
-              <PhotoStage key={`b${sel.id}`} src={beforeUrl(sel, 1600)} label="카메라 원본" />
+              <PhotoStage key={`b${sel.id}`} src={beforeUrl(sel, 1600)} label="카메라 원본" caption={<PhotoInfo id={id} name={sel.name} />} />
               <span className="pointer-events-none absolute left-4 top-4 rounded bg-black/70 px-2 py-1 text-xs font-semibold text-white">카메라 원본</span>
             </div>
             <div className="relative min-w-0">
-              <PhotoStage key={`a${sel.id}`} src={afterUrl(sel, 1600)} label="보정 후" />
+              <PhotoStage key={`a${sel.id}`} src={afterUrl(sel, 1600)} label="보정 후" caption={<PhotoInfo id={id} name={sel.name} />} />
               <span className="pointer-events-none absolute left-4 top-4 rounded bg-black/70 px-2 py-1 text-xs font-semibold text-white">보정 후</span>
             </div>
           </div>
@@ -315,7 +314,6 @@ export default function ReviewPage() {
   const state = !sel ? "" : sel.excluded ? "제외됨" : sel.is_ref ? "기준 사진" : sel.fixed ? "직접 맞춤 ✓" : sel.adjusted ? "따로 조정함 ✓" : "자동";
   const right = (
     <div className="space-y-5 p-4">
-      <PhotoInfo id={id} name={sel?.name ?? null} src={sel ? afterUrl(sel, 600) : null} />
       {sel && (
         <section>
           <PanelLabel>이 사진</PanelLabel>

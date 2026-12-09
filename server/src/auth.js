@@ -3,6 +3,7 @@
 import crypto from 'node:crypto';
 import { HttpError, readJson, parseCookies, cookie, rateLimiter, send } from './http.js';
 import { newId, now, isoAfter } from './db.js';
+import { inviteOpen, takeInvite, takeReset, normInvite } from './beta.js';
 
 const SESSION_COOKIE = 'ws_session';
 const STATE_COOKIE = 'ws_oauth_state';
@@ -71,6 +72,37 @@ export function clientIp(ctx, req) {
   return req.socket.remoteAddress || '';
 }
 
+// ---------- 베타 초대(2026-12-09) ----------
+const INVITE_NONE = '베타 기간에는 초대받은 작가님만 가입할 수 있어요';
+const INVITE_USED = '초대 코드가 맞지 않거나 이미 쓰였어요';
+/** INVITE_ONLY일 때 새 계정에 쓸 코드(정리한 값). 없거나 못 쓰는 코드면 403. 초대 전용이 아니면 null */
+function needInvite(ctx, raw) {
+  if (!ctx.cfg.inviteOnly) return null;
+  const c = normInvite(raw);
+  if (!c) throw new HttpError(403, INVITE_NONE, { code: 'invite' });
+  if (!inviteOpen(ctx.db, c)) throw new HttpError(403, INVITE_USED, { code: 'invite' });
+  return c;
+}
+
+/** 로그인 화면이 미리 알아야 할 것: 초대 칸을 보일지, 설정 안 된 카카오·구글 버튼을 숨길지 */
+function options(ctx, req, res) {
+  send(res, 200, { invite_only: !!ctx.cfg.inviteOnly, google: !!ctx.cfg.google, kakao: !!ctx.cfg.kakao });
+}
+
+/** 운영자가 만든 링크(scripts/admin.mjs reset)로 새 비밀번호 정하기. 기존 로그인은 모두 끊고 새로 로그인 */
+async function resetPassword(ctx, req, res) {
+  const b = await readJson(req);
+  const pw = String(b.password || '');
+  loginLimit('reset:' + clientIp(ctx, req));
+  if (pw.length < 8 || pw.length > 200) throw new HttpError(400, '비밀번호는 8자 이상이어야 해요');
+  const userId = takeReset(ctx.db, b.token);
+  if (!userId) throw new HttpError(400, '링크가 만료됐거나 이미 썼어요. 새 링크를 요청해 주세요');
+  ctx.db.app.run('UPDATE users SET password_hash=? WHERE id=?', hashPassword(pw), userId);
+  ctx.db.app.run('DELETE FROM sessions WHERE user_id=?', userId);
+  const token = startSession(ctx, res, userId);
+  send(res, 200, { user: publicUser(ctx.db.app.get('SELECT * FROM users WHERE id=?', userId)), token });
+}
+
 // ---------- 이메일 ----------
 async function signup(ctx, req, res) {
   const b = await readJson(req);
@@ -81,7 +113,13 @@ async function signup(ctx, req, res) {
   if (b.agree !== true) throw new HttpError(400, '이용 약관과 개인정보 처리방침에 동의해 주세요');
   loginLimit('signup:' + clientIp(ctx, req));
   if (ctx.db.app.get('SELECT 1 FROM users WHERE email=?', email)) throw new HttpError(409, '이미 가입된 이메일이에요');
-  const u = createUser(ctx, { email, passwordHash: hashPassword(pw), name: b.name ? String(b.name).slice(0, 60) : null });
+  const invite = needInvite(ctx, b.invite);
+  const passwordHash = hashPassword(pw);
+  const u = ctx.db.app.tx(() => {
+    const nu = createUser(ctx, { email, passwordHash, name: b.name ? String(b.name).slice(0, 60) : null });
+    if (invite && !takeInvite(ctx.db, invite, nu.id)) throw new HttpError(403, INVITE_USED, { code: 'invite' });
+    return nu;
+  });
   const token = startSession(ctx, res, u.id);
   send(res, 201, { user: publicUser(u), token });
 }
@@ -169,11 +207,11 @@ async function prefsPut(ctx, req, res) {
 const PROVIDERS = {
   google: {
     scope: 'openid email profile',
-    profile: (j) => ({ subject: String(j.sub), email: j.email_verified === false ? null : (j.email || null), name: j.name || null }),
+    profile: (j) => ({ subject: String(j.sub), email: j.email_verified === true ? (j.email || null) : null, name: j.name || null }),
   },
   kakao: {
     scope: 'account_email profile_nickname',
-    profile: (j) => ({ subject: String(j.id), email: j.kakao_account?.is_email_verified === false ? null : (j.kakao_account?.email || null),
+    profile: (j) => ({ subject: String(j.id), email: j.kakao_account?.is_email_verified === true ? (j.kakao_account?.email || null) : null,
       name: j.kakao_account?.profile?.nickname || j.properties?.nickname || null }),
   },
 };
@@ -188,10 +226,13 @@ function oauthStart(ctx, req, res, { provider }) {
   if (!PROVIDERS[provider]) throw new HttpError(404, '없는 로그인 방식이에요');
   if (!p) throw new HttpError(503, `${provider === 'google' ? '구글' : '카카오'} 로그인이 아직 설정되지 않았어요`);
   const state = crypto.randomBytes(24).toString('base64url');
+  // 초대 코드는 state 쿠키에 같이 넣어 콜백까지 가져감(새 계정을 만들 때만 확인)
+  const invite = normInvite(new URL(req.url, 'http://x').searchParams.get('invite'));
+  const carry = /^[a-z0-9]{1,40}$/.test(invite) ? `.${invite}` : '';
   const u = new URL(p.authUrl);
   u.search = new URLSearchParams({ client_id: p.clientId, redirect_uri: `${ctx.cfg.publicUrl}/api/auth/${provider}/callback`,
     response_type: 'code', scope: PROVIDERS[provider].scope, state }).toString();
-  redirect(res, u.toString(), { 'Set-Cookie': cookie(STATE_COOKIE, `${provider}.${state}`, { maxAge: 600, secure: ctx.cfg.prod, path: '/api/auth' }) });
+  redirect(res, u.toString(), { 'Set-Cookie': cookie(STATE_COOKIE, `${provider}.${state}${carry}`, { maxAge: 600, secure: ctx.cfg.prod, path: '/api/auth' }) });
 }
 
 async function oauthCallback(ctx, req, res, { provider }) {
@@ -204,7 +245,8 @@ async function oauthCallback(ctx, req, res, { provider }) {
   // 문장 대신 짧은 코드만 넘김 — 웹은 정해 둔 문장만 보여 줌(주소에 아무 문장이나 넣어 공식 안내처럼 보이게 하는 것 막기, 2026-12-08)
   const fail = (why) => redirect(res, `${ctx.cfg.webOrigin}/login?error=${encodeURIComponent(why)}`,
     { 'Set-Cookie': cookie(STATE_COOKIE, '', { maxAge: 0, path: '/api/auth' }) });
-  if (!code || !state || saved !== `${provider}.${state}`) return fail('expired');
+  const [sp, ss, sInvite = ''] = saved.split('.');
+  if (!code || !state || sp !== provider || ss !== state) return fail('expired');
   const tok = await fetch(p.tokenUrl, {
     method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ grant_type: 'authorization_code', code, client_id: p.clientId, client_secret: p.clientSecret,
@@ -222,9 +264,23 @@ async function oauthCallback(ctx, req, res, { provider }) {
   if (link) user = ctx.db.app.get('SELECT * FROM users WHERE id=?', link.user_id);
   else {
     user = prof.email ? ctx.db.app.get('SELECT * FROM users WHERE email=?', prof.email.toLowerCase()) : null;
-    if (!user) user = createUser(ctx, { email: prof.email ? prof.email.toLowerCase() : null, name: prof.name });
-    ctx.db.app.run('INSERT INTO oauth_accounts (provider, subject, user_id, email, created_at) VALUES (?,?,?,?,?)',
-      provider, prof.subject, user.id, prof.email, now());
+    // 새 계정이면 초대 확인(INVITE_ONLY). 같은 이메일의 기존 계정에 연결할 때는 필요 없음
+    if (!user && ctx.cfg.inviteOnly && !inviteOpen(ctx.db, sInvite)) return fail('invite');
+    try {
+      user = ctx.db.app.tx(() => {
+        let nu = user;
+        if (!nu) {
+          nu = createUser(ctx, { email: prof.email ? prof.email.toLowerCase() : null, name: prof.name });
+          if (ctx.cfg.inviteOnly && !takeInvite(ctx.db, sInvite, nu.id)) throw new HttpError(403, INVITE_USED);
+        }
+        ctx.db.app.run('INSERT INTO oauth_accounts (provider, subject, user_id, email, created_at) VALUES (?,?,?,?,?)',
+          provider, prof.subject, nu.id, prof.email, now());
+        return nu;
+      });
+    } catch (e) {
+      if (e instanceof HttpError) return fail('invite');   // 그사이 다른 사람이 같은 코드를 씀
+      throw e;
+    }
   }
   const token = crypto.randomBytes(32).toString('base64url');
   ctx.db.app.run('INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?,?,?,?)',
@@ -242,6 +298,8 @@ export function authRoutes(router) {
     .add('GET', '/api/me', me)
     .add('GET', '/api/me/prefs', prefsGet)
     .add('PUT', '/api/me/prefs', prefsPut)
+    .add('GET', '/api/auth/options', options)
+    .add('POST', '/api/auth/reset', resetPassword)
     .add('GET', '/api/auth/:provider/start', oauthStart)
     .add('GET', '/api/auth/:provider/callback', oauthCallback);
 }

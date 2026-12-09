@@ -14,6 +14,7 @@ import { FAQ, HOME_FAQ } from "@/content/faq";
 import { Compare } from "./compare";
 import { PriceSection } from "./price";
 import { SignedOutGuard } from "./signed-out-guard";
+import { CONTACT_EMAIL } from "@/lib/contact";
 
 const TITLE = "결혼식 사진 천 장, 같은 톤 같은 밝기로.";
 /** "천 장"처럼 숫자와 단위 사이는 줄이 바뀌지 않는 빈칸(휴대폰에서 "천 / 장"으로 갈리지 않게) */
@@ -231,7 +232,7 @@ export function Landing({ signedIn }: { signedIn: boolean }) {
             <Link href="/terms" className="hover:text-text">이용 약관</Link>
             <Link href="/privacy" className="hover:text-text">개인정보 처리방침</Link>
             <Link href="/guide" className="hover:text-text">사용 설명서</Link>
-            <span>문의 [연락 이메일]</span>
+            <span>문의 {CONTACT_EMAIL}</span>
           </nav>
           <p className="text-text-3">{COPY.trialFree}</p>
         </div>

@@ -6,9 +6,10 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
-import { Bar } from "@/components/app/bits";
+import { toast } from "sonner";
+import { Bar, LoadError } from "@/components/app/bits";
 import { ToneTiles } from "@/components/app/art";
-import { api, COPY } from "@/lib/api";
+import { api, ApiError, COPY } from "@/lib/api";
 import { useWedding } from "@/lib/hooks";
 
 // 엔진 진행 문구(앞 글자) → 화면 말(하는 일로, 설계 4절). 순서는 엔진이 하는 순서
@@ -28,8 +29,9 @@ export default function ProcessingPage() {
   const qc = useQueryClient();
   const [retrying, setRetrying] = useState(false);
   const w = q.data?.wedding;
-  const job = w?.job ?? q.data?.jobs.find((j) => j.kind === "prepare");
-  const done = w && (w.stage === "editing" || w.stage === "exported");
+  // 이 화면은 분석(prepare)만 보여 줌 — 내보내기 중에 들어와도 내보내기 진행률을 '분석 %'로 보이지 않게(2026-12-09)
+  const job = (w?.job?.kind === "prepare" ? w.job : undefined) ?? q.data?.jobs.find((j) => j.kind === "prepare");
+  const done = !!w && !["uploading", "analyzing", "analyze_failed", "deleting"].includes(w.stage);
   const failed = w?.stage === "analyze_failed";
   const p = done ? 1 : job?.progress ?? 0;
   const rawIdx = STEPS.findIndex(([ks]) => ks.some((k) => (job?.message || "").startsWith(k)));
@@ -63,6 +65,8 @@ export default function ProcessingPage() {
 
   const result = q.data?.jobs.find((j) => j.kind === "prepare" && j.state === "done")?.result as
     { photos?: number; zones?: { zone: number }[]; fix_queue?: number[]; warnings?: string[] } | undefined;
+
+  if (q.isError && !w) return <LoadError onRetry={() => void q.refetch()} />;   // 못 불러왔을 때 '0%'에 멈춰 보이지 않게
 
   return (
     <div className="relative flex h-full items-center px-[12%] py-8">
@@ -105,10 +109,15 @@ export default function ProcessingPage() {
             ) : failed ? (
               <>
                 <Button className="h-10 px-5" disabled={retrying}
-                  onClick={async () => { setRetrying(true); try { await api.analyze(id); await qc.invalidateQueries({ queryKey: ["wedding", id] }); } finally { setRetrying(false); } }}>
+                  onClick={async () => {
+                    setRetrying(true);
+                    try { await api.analyze(id); await qc.invalidateQueries({ queryKey: ["wedding", id] }); }
+                    catch (x) { toast.error(x instanceof ApiError ? x.message : "다시 시작하지 못했어요. 잠시 뒤 다시 눌러 주세요."); }
+                    finally { setRetrying(false); }
+                  }}>
                   다시 시도
                 </Button>
-                <Button variant="ghost" className="h-10 px-4 text-text-2" render={<Link href={`/w/${id}/upload`} />} nativeButton={false}>업로드 화면으로</Button>
+                <Button variant="ghost" className="h-10 px-4 text-text-2" render={<Link href={`/w/${id}/upload`} />} nativeButton={false}>사진 더 올리기</Button>
               </>
             ) : perm === "default" ? (
               <Button variant="ghost" className="h-10 px-4 text-text-2" onClick={async () => setPerm(await Notification.requestPermission())}>

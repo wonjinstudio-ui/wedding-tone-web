@@ -2,13 +2,16 @@
 // 바깥 화면 틀(2026-12-08 개편, 설계 3-2): 위 내비 60px — 로고 · 결혼식 · 사용 설명서 · 오른쪽 계정 메뉴(안에 화면 모드 바꾸기)
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTheme } from "next-themes";
 import { cn } from "cn";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { api } from "@/lib/api";
 import { LIST } from "@/lib/entry";
+import { INVITE_KEY } from "@/lib/invite";
 import { Logo } from "./bits";
+import { FeedbackButton } from "./feedback";
 import { useMounted } from "./theme";
 
 export function OuterShell({ children, active, width = "narrow", themeToggle = true }: {
@@ -18,6 +21,8 @@ export function OuterShell({ children, active, width = "narrow", themeToggle = t
   // 로고: 로그인했으면 결혼식 목록, 안 했으면 소개 페이지(설계 3-1). 사용 설명서·약관·체험은 로그인 없이도 열림. 계정 메뉴와 같은 키라 한 번만 읽음
   const me = useQuery({ queryKey: ["me"], queryFn: api.me, retry: false });
   const signedIn = !!me.data?.user;
+  // 로그인했으면 기억해 둔 초대 코드는 필요 없음(카카오·구글로 가입하면 로그인 화면이 지울 기회가 없음)
+  useEffect(() => { if (signedIn) try { localStorage.removeItem(INVITE_KEY); } catch { /* 없음 */ } }, [signedIn]);
   return (
     <div className="min-h-screen bg-page text-text">
       <header className="sticky top-0 z-30 border-b border-line bg-page/85 backdrop-blur-md">
@@ -26,6 +31,7 @@ export function OuterShell({ children, active, width = "narrow", themeToggle = t
           <NavLink href={LIST} on={active === "weddings"}>내 결혼식</NavLink>
           <NavLink href="/guide" on={active === "guide"}>사용 설명서</NavLink>
           <span className="flex-1" />
+          {signedIn && <FeedbackButton className="-mr-3" />}
           <AccountMenu themeToggle={themeToggle} />
         </nav>
       </header>

@@ -11,8 +11,17 @@ export function usePreview(weddingId: string, pid: number | null, body: Body) {
   // (2026-11-23: Enter 뒤 번호·값은 다음 사진인데 그림은 이전 사진이라 안 본 사진이 저장되던 문제)
   const [shown, setShown] = useState<{ url: string; pid: number } | null>(null);
   const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);   // 마지막 요청이 실패한 key(그림을 못 만들었을 때 화면이 알려 주게)
+  const [retry, setRetry] = useState(0);
   const st = useRef({ inFlight: false, queued: null as null | { pid: number; body: Body; seq: number }, seq: 0, shown: 0 });
   const key = pid === null ? "" : JSON.stringify([pid, body]);
+  // 화면을 떠나면(장면을 옮겨 아래 줄 사진이 바뀔 때 등) 마지막 그림 주소를 풀고, 늦게 온 응답은 버림(2026-12-09)
+  const alive = useRef(true);
+  const last = useRef<string | null>(null);
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; if (last.current) URL.revokeObjectURL(last.current); last.current = null; };
+  }, []);
 
   useEffect(() => {
     if (pid === null) return;
@@ -22,21 +31,23 @@ export function usePreview(weddingId: string, pid: number | null, body: Body) {
       s.inFlight = true; setPending(true);
       try {
         const blob = await renderWith(weddingId, j.pid, j.body as Parameters<typeof renderWith>[2]);
-        if (j.seq > s.shown) {                       // 더 새 그림이 이미 나왔으면 버림
+        if (j.seq === s.seq) setFailed(null);
+        if (j.seq > s.shown && alive.current) {      // 더 새 그림이 이미 나왔거나 화면을 떠났으면 버림
           s.shown = j.seq;
           const u = URL.createObjectURL(blob);
+          last.current = u;
           setShown((old) => { if (old) setTimeout(() => URL.revokeObjectURL(old.url), 1000); return { url: u, pid: j.pid }; });
         }
-      } catch { /* 다음 요청이 다시 시도 */ }
+      } catch { if (j.seq === s.seq && !s.queued) setFailed(JSON.stringify([j.pid, j.body])); }   // 가장 최근 요청이 실패했을 때만
       s.inFlight = false;
       const q = s.queued; s.queued = null;
       if (q) run(q); else setPending(false);
     };
     if (s.inFlight) s.queued = job; else run(job);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, weddingId]);
+  }, [key, weddingId, retry]);
 
-  return { url: shown && shown.pid === pid ? shown.url : null, pending };
+  return { url: shown && shown.pid === pid ? shown.url : null, pending, error: failed !== null && failed === key, retry: () => setRetry((n) => n + 1) };
 }
 
 /** 다음 사진 미리 받아 두기(브라우저 캐시) */

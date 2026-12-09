@@ -56,6 +56,18 @@ CREATE TABLE IF NOT EXISTS trials (        -- 가입 전 체험: 사진 10장까
   ip_hash TEXT, created_at TEXT NOT NULL, delete_at TEXT NOT NULL, deleted_at TEXT,
   ready INTEGER NOT NULL DEFAULT 0     -- 장면마다 기준 사진을 자동으로 정했는지
 );
+CREATE TABLE IF NOT EXISTS invites (       -- 베타(2026-12-09): 한 번 쓰는 초대 코드. INVITE_ONLY=1이면 새 계정에 필요
+  code TEXT PRIMARY KEY, note TEXT, created_at TEXT NOT NULL,
+  used_by TEXT REFERENCES users(id), used_at TEXT
+);
+CREATE TABLE IF NOT EXISTS password_resets (  -- 비밀번호 다시 만들기 링크(24시간, 한 번). 토큰은 sha256만
+  token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL, expires_at TEXT NOT NULL, used_at TEXT
+);
+CREATE TABLE IF NOT EXISTS feedback (       -- 작업 화면의 '의견 보내기'
+  id TEXT PRIMARY KEY, user_id TEXT REFERENCES users(id), text TEXT NOT NULL,
+  path TEXT, wedding_id TEXT, created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS payments (
   id TEXT PRIMARY KEY, user_id TEXT NOT NULL, wedding_id TEXT, amount INTEGER NOT NULL, currency TEXT NOT NULL,
   provider TEXT NOT NULL, status TEXT NOT NULL, provider_ref TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL

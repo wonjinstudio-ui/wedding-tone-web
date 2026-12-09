@@ -55,16 +55,22 @@ export default function UploadPage() {
     } catch (x) { setErr(x instanceof ApiError ? x.message : "업로드를 시작하지 못했어요"); setSt(null); }
   }
 
+  const [starting, setStarting] = useState(false);   // '분석 시작'을 두 번 눌러 409 빨간 글이 잠깐 뜨지 않게
   async function analyze() {
+    if (starting) return;
+    setStarting(true);
     try {
       await api.analyze(id);
       await qc.invalidateQueries({ queryKey: ["wedding", id] });
       router.push(`/w/${id}/processing`);
-    } catch (x) { setErr(x instanceof ApiError ? x.message : "분석을 시작하지 못했어요"); }
+    } catch (x) { setErr(x instanceof ApiError ? x.message : "분석을 시작하지 못했어요"); setStarting(false); }
   }
 
+  const stg = w.data?.wedding.stage;
+  const failed = stg === "analyze_failed";   // 분석이 실패하면 사진을 더 올리고 다시 분석할 수 있음(2026-12-09)
+  const started = !!stg && stg !== "uploading" && !failed;   // 분석을 시작한 뒤에는 더 올릴 수 없음(서버도 409) → '분석 시작' 대신 안내
   const { getRootProps, getInputProps, isDragActive, open } = useDropzone({
-    onDrop: (files) => start(files), noClick: true, noKeyboard: true, disabled: busy,
+    onDrop: (files) => start(files), noClick: true, noKeyboard: true, disabled: busy || started,
     accept: { "image/jpeg": [".jpg", ".jpeg"] }, useFsAccessApi: false,
   });
 
@@ -75,8 +81,6 @@ export default function UploadPage() {
   const planned = w.data?.wedding.planned ?? 0;
   const missing = Math.max(0, planned - already);   // 새로고침·창 닫기로 덜 올라간 장수(6차: 712/1,342장에서 '이대로 처리 시작'만 보였음)
   const [confirmPartial, setConfirmPartial] = useState(false);
-  const stg = w.data?.wedding.stage;
-  const started = !!stg && stg !== "uploading";   // 분석을 시작한 뒤에는 더 올릴 수 없음(서버도 409) → '분석 시작' 대신 안내
 
   return (
     <div {...getRootProps()} className="relative flex h-full items-center px-[12%] py-8">
@@ -92,17 +96,24 @@ export default function UploadPage() {
         {!st ? (
           <div>
             <BackLink />
-            <p className="text-sm text-text-3">1 · 업로드</p>
+            <p className="text-sm text-text-3">업로드</p>
             <h1 className="mt-3 text-[32px] font-semibold leading-tight tracking-[-0.02em]">
-              {isDragActive ? "놓으면 올리기 시작해요" : "촬영 폴더를 이 화면에 끌어다 놓으세요"}
+              {started ? "사진 분석을 시작했어요" : isDragActive ? "놓으면 올리기 시작해요" : "촬영 폴더를 이 화면에 끌어다 놓으세요"}
             </h1>
             <p className="mt-3 text-md text-text-2">카메라 JPG만 올려요. 브라우저가 긴 변 2400px로 줄이고 촬영 정보는 그대로 붙여서 올려요.</p>
-            <div className="mt-8 flex items-center gap-3">
-              <Button className="h-11 rounded-xl px-5 text-[15px]" onClick={() => folderInput.current?.click()}>폴더 고르기</Button>
-              <Button variant="ghost" className="h-10 px-4 text-[15px] text-text-2" onClick={open}>사진만 고르기</Button>
-            </div>
+            {!started && (   // 분석을 시작한 뒤에는 더 올릴 수 없음(서버 409) → 고르기 버튼을 숨김(2026-12-09)
+              <div className="mt-8 flex items-center gap-3">
+                <Button className="h-11 rounded-xl px-5 text-[15px]" onClick={() => folderInput.current?.click()}>폴더 고르기</Button>
+                <Button variant="ghost" className="h-10 px-4 text-[15px] text-text-2" onClick={open}>사진만 고르기</Button>
+              </div>
+            )}
             <NameNote />
-            {started ? (
+            {failed ? (
+              <p className="mt-8 border-t border-line pt-4 text-sm text-text-2">
+                사진 분석이 실패했어요. 빠진 사진이 있으면 더 올린 뒤 다시 분석해요. 이미 올린 {fmt.n(already)}장은 그대로 있어요.{" "}
+                <button className="font-medium text-text underline underline-offset-4" disabled={starting} onClick={analyze}>다시 분석</button>
+              </p>
+            ) : started ? (
               <p className="mt-8 border-t border-line pt-4 text-sm text-text-2">
                 {fmt.n(already)}장으로 분석을 시작했어요. 분석을 시작하면 사진을 더 올릴 수 없어요.{" "}
                 <a className="font-medium text-text underline underline-offset-4" href={`/w/${id}/processing`}>분석 화면으로</a>
@@ -117,7 +128,7 @@ export default function UploadPage() {
                 ) : (
                   <p className="mt-2 text-text-2">
                     분석을 시작하면 빠진 {fmt.n(missing)}장은 더 올릴 수 없어요.{" "}
-                    <button className="font-medium text-danger-fg underline underline-offset-4" onClick={analyze}>그래도 {fmt.n(already)}장으로 시작</button>
+                    <button className="font-medium text-danger-fg underline underline-offset-4" disabled={starting} onClick={analyze}>그래도 {fmt.n(already)}장으로 시작</button>
                     {" · "}
                     <button className="text-text-2 underline underline-offset-4" onClick={() => setConfirmPartial(false)}>취소</button>
                   </p>
@@ -126,7 +137,7 @@ export default function UploadPage() {
             ) : already > 0 && (
               <p className="mt-8 border-t border-line pt-4 text-sm text-text-2">
                 {planned > 0 ? `${fmt.n(already)}장 모두 올렸어요.` : `이미 ${fmt.n(already)}장 올렸어요.`}{" "}
-                <button className="font-medium text-text underline underline-offset-4" onClick={analyze}>분석 시작</button>
+                <button className="font-medium text-text underline underline-offset-4" disabled={starting} onClick={analyze}>분석 시작</button>
               </p>
             )}
             {err && <p role="alert" className="mt-5 text-sm text-danger-fg">{err}</p>}
@@ -134,7 +145,7 @@ export default function UploadPage() {
         ) : (
           <div>
             {!busy && <BackLink />}
-            <p className="text-sm text-text-3">1 · 업로드</p>
+            <p className="text-sm text-text-3">업로드</p>
             <h1 className="mt-3 text-[32px] font-semibold leading-tight tracking-[-0.02em]">
               {st.finished ? (stopped ? "올리다 멈췄어요" : st.failed.length ? "몇 장은 확인이 필요해요" : "다 올렸어요") : "올리는 중"}
             </h1>
@@ -173,7 +184,7 @@ export default function UploadPage() {
                 <Button variant="ghost" className="h-10 px-4 text-text-2" onClick={() => abort.current?.abort()}>멈추기</Button>
               ) : (
                 <>
-                  <Button className="h-10 px-5 text-[15px]" disabled={st.done === 0} onClick={analyze}>
+                  <Button className="h-10 px-5 text-[15px]" disabled={st.done === 0 || starting} onClick={analyze}>
                     {st.failed.length || stopped ? `${fmt.n(st.done)}장으로 분석 시작` : "분석 시작"}
                   </Button>
                   <Button variant="ghost" className="h-10 px-4 text-text-2" onClick={() => setSt(null)}>다른 폴더 더 올리기</Button>

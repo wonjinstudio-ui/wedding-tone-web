@@ -3,6 +3,7 @@ Description=한톤 엔진 API (미리보기·기준 컷·흰색 찍기)
 After=network.target
 
 [Service]
+LimitNOFILE=65536
 User=wsnap
 WorkingDirectory=/srv/wsnap/app/engine
 EnvironmentFile=/etc/wsnap/wsnap.env

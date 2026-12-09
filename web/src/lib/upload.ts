@@ -1,5 +1,6 @@
-// 업로드 큐: 줄이기(Web Worker 여러 개) → 올리기(동시 4개), 파일마다 3번까지 다시 시도. 실패해도 전체는 멈추지 않음.
+// 업로드 큐: 줄이기(Web Worker 여러 개)와 올리기(동시 4개)를 겹쳐 돌림(lib/pipeline.ts), 파일마다 3번까지 다시 시도. 실패해도 전체는 멈추지 않음.
 import { api } from "./api";
+import { pipeline } from "./pipeline";
 import type { ResizeIn, ResizeOut } from "@/workers/resize.worker";
 
 export type UploadState = {
@@ -52,32 +53,33 @@ export async function uploadAll(weddingId: string, files: File[], onChange: (s: 
     w.postMessage({ id, file, edge: EDGE, quality: QUALITY } satisfies ResizeIn);
   });
 
-  let next = 0;
-  const lane = async (w: Worker) => {
-    while (!signal.aborted) {
-      const i = next++;
-      if (i >= good.length) return;
-      const f = good[i];
-      const r = await resize(w, f);
-      if (!r.blob) { s.failed.push({ name: f.name, reason: "사진을 읽지 못했어요(파일이 손상됐을 수 있어요)" }); onChange({ ...s }); continue; }
-      if (!r.hadExif) s.noExif++;
-      s.bytesTotal += r.blob.size;
-      const t = url.get(f.name)!;
-      let ok = false, reason = "";
-      for (let a = 0; a < RETRIES && !ok && !signal.aborted; a++) {
-        try {
-          const res = await fetch(t.url, { method: t.method, body: r.blob, credentials: "include", headers: { "Content-Type": "image/jpeg" }, signal });
-          ok = res.ok;
-          if (!ok) reason = res.status === 413 ? "파일이 너무 커요" : `올리지 못했어요(${res.status})`;
-        } catch { reason = "인터넷 연결을 확인해 주세요"; await new Promise((z) => setTimeout(z, 800 * (a + 1))); }
-      }
-      if (ok) { s.done++; s.bytesDone += r.blob.size; } else if (!signal.aborted) s.failed.push({ name: f.name, reason });
-      onChange({ ...s });
+  // 줄이기 일꾼은 다음 장을 미리 줄여 두고, 올리기는 따로 최대 UP_CONCURRENCY장씩(2026-12-09: 예전엔 한 줄이 줄이기 → 올리기를
+  // 차례로 해서 4코어 노트북은 3장씩만 올리고 계산·인터넷이 번갈아 놀았음). 줄인 채 기다리는 사진은 UP_CONCURRENCY장까지만.
+  const send = async ({ f, blob, hadExif }: { f: File; blob: Blob; hadExif: boolean }) => {
+    const t = url.get(f.name)!;
+    let ok = false, reason = "";
+    for (let a = 0; a < RETRIES && !ok && !signal.aborted; a++) {
+      try {
+        const res = await fetch(t.url, { method: t.method, body: blob, credentials: "include", headers: { "Content-Type": "image/jpeg" }, signal });
+        ok = res.ok;
+        if (!ok) reason = res.status === 413 ? "파일이 너무 커요" : `올리지 못했어요(${res.status})`;
+      } catch { reason = "인터넷 연결을 확인해 주세요"; await new Promise((z) => setTimeout(z, 800 * (a + 1))); }
     }
+    // 촬영 정보 없는 사진·올린 용량은 실제로 올라간 것만 셈(미리 줄여 둔 사진까지 세면 멈췄을 때 '28장 올림, 정보 없는 사진 40장'이 됐음)
+    if (ok) { s.done++; s.bytesDone += blob.size; s.bytesTotal += blob.size; if (!hadExif) s.noExif++; } else if (!signal.aborted) s.failed.push({ name: f.name, reason });
+    onChange({ ...s });
   };
   try {
-    // 줄이기 일꾼 수만큼 줄, 올리기는 줄마다 1개씩 → 동시 올리기 ≤ UP_CONCURRENCY
-    await Promise.all(workers.slice(0, UP_CONCURRENCY).map(lane));
+    await pipeline(good.length, {
+      makers: workers.length, senders: UP_CONCURRENCY, buffer: UP_CONCURRENCY, signal,
+      make: async (i, slot) => {
+        const f = good[i];
+        const r = await resize(workers[slot], f);
+        if (!r.blob) { s.failed.push({ name: f.name, reason: "사진을 읽지 못했어요(파일이 손상됐을 수 있어요)" }); onChange({ ...s }); return null; }
+        return { f, blob: r.blob, hadExif: !!r.hadExif };
+      },
+      send,
+    });
   } finally {
     workers.forEach((w) => w.terminate());
   }

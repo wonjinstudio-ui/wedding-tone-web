@@ -19,9 +19,14 @@ export function useHoldSpace() {
   return held;
 }
 
+/** 작업 화면 단축키를 쉬어야 하는 키인지: 글자 입력 중, 창(단축키 표·확인 창 등)이 열려 있을 때,
+ *  Tab으로 고른 버튼·링크에서 Enter/Space(그 버튼을 누르려는 것). 마우스로 누른 버튼에 포커스가 남은 채 Enter는 단축키 그대로(2026-12-09). */
 export function isTyping(e: KeyboardEvent) {
   const t = e.target as HTMLElement | null;
-  return !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable) && (t as HTMLInputElement).type !== "range";
+  if (!t || typeof t.closest !== "function") return false;
+  if (t.closest('[role="dialog"],[role="alertdialog"]')) return true;
+  if ((e.code === "Enter" || e.code === "Space") && t.matches('button,a[href],[role="radio"],[role="button"]') && t.matches(":focus-visible")) return true;
+  return (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable) && (t as HTMLInputElement).type !== "range";
 }
 
 function ZoomKeys() {
@@ -48,8 +53,9 @@ export function PendingBadge() {
   );
 }
 
-export function PhotoStage({ src, beforeSrc, showBefore, label, badge, className, onPick }: {
+export function PhotoStage({ src, beforeSrc, showBefore, label, badge, caption, className, onPick }: {
   src: string | null; beforeSrc?: string | null; showBefore?: boolean; label?: string; badge?: React.ReactNode; className?: string;
+  caption?: React.ReactNode;   // 사진 바로 아래 가운데 한 줄(촬영 정보). 사진 둘레 여백(p-6) 안에 놓임
   onPick?: (x: number, y: number, shift: boolean) => void;   // 있으면 '찍기' 모드: 사진을 누른 자리(0~1)를 알려 줌(화이트 밸런스 스포이트, Shift면 순백)
 }) {
   const cur = showBefore && beforeSrc ? beforeSrc : src;
@@ -78,6 +84,7 @@ export function PhotoStage({ src, beforeSrc, showBefore, label, badge, className
       </TransformWrapper>
       {showBefore && <span className="pointer-events-none absolute left-4 top-4 rounded bg-black/70 px-2 py-1 text-xs font-semibold text-white">원본</span>}
       {badge && <div className="pointer-events-none absolute right-4 top-4">{badge}</div>}
+      {caption && <div className="pointer-events-none absolute inset-x-0 bottom-1 flex justify-center">{caption}</div>}
     </div>
   );
 }

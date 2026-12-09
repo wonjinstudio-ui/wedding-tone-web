@@ -38,9 +38,15 @@ export type Wedding = {
   progress?: { photos: number; zones: number; references_saved: number; fix_total: number; fix_done: number; learned: boolean; next: string;
     suspects: number; suspects_undecided: number; excluded: number; select_done: boolean };
 };
-export type Zone = { zone: number; n: number; cct: number | null; ev?: number | null; t0?: string | null; t1?: string | null; ref: number; ref_cct: number | null; settings: Settings | null };
+export type Zone = { zone: number; n: number; cct: number | null; ev?: number | null; t0?: string | null; t1?: string | null; ref: number; ref_cct: number | null; settings: Settings | null;
+  /** '자동' 버튼이 넣는 값(작가 평소 손, 2026-12-09). 계산 못 했으면 null */
+  auto?: Settings | null };
 export type Settings = { exposure: number; temp: number | null; tint: number; contrast: number; highlights: number; shadows: number; saturation: number;
-  sharpen?: number; vignette?: number };
+  sharpen?: number; vignette?: number } & Partial<Record<CbKey, number>>;
+// 색 균형(2026-12-09): 그림자(sh)·중간(mid)·밝은 부분(hi) × r=시안↔레드, g=마젠타↔그린, b=옐로↔블루 (−100~100)
+export type CbRange = "sh" | "mid" | "hi";
+export type CbKey = `cb_${CbRange}_${"r" | "g" | "b"}`;
+export const CB_KEYS = (["sh", "mid", "hi"] as const).flatMap((r) => (["r", "g", "b"] as const).map((c) => `cb_${r}_${c}` as CbKey));
 export type FixItem = { id: number; zone: number; ref: number; dx: number; dm: number; dg: number; done: boolean; excluded?: boolean };
 export type Photo = { id: number; name: string; time: string; zone: number; is_ref: boolean; fixed: boolean; dx: number | null; excluded: boolean; suspect: boolean;
   dm?: number | null; dg?: number | null;   // 배운(또는 따로 조정한) 색온도(미레드, +따뜻)·틴트
@@ -48,6 +54,8 @@ export type Photo = { id: number; name: string; time: string; zone: number; is_r
 export type Box = [number, number, number, number];
 export type Suspect = { id: number; name: string; reason: string; burst: number[]; best: number | null; face: Box | null; best_face: Box | null; same_person?: boolean; decision: "drop" | "keep" | null };
 export type Decision = "drop" | "keep" | null;
+/** 버려질 장면(2026-12-09): 엔진이 뺀 사진. decision drop = 버림(다운로드 제외), keep = 작가가 살림 */
+export type Discard = { id: number; name: string | null; reason: "blur" | "dark"; zone: number | null; decision: "drop" | "keep" };
 export type LookItem = { key: string; name: string; desc: string; builtin: boolean; adjust?: Record<string, number> };
 /** 필터: 이름 그대로, 또는 조정한 필터 {base, strength(0~1.5), adjust(화면 값)} — 엔진 looks.resolve */
 /** 작가 설정(계정에 저장): 고른 필터 · 필터별 조정값 */
@@ -55,7 +63,7 @@ export type LookAdj = { strength: number; adjust: Record<string, number> };
 /** 피부 톤(필터와 따로, 겹쳐 씀): 엔진 looks.SKIN_TONES. s는 강도 0~1.5 */
 export type SkinTone = { key: "milky" | "lively" | "warm"; s: number };
 /** 지난 결혼식 기준 컷의 스타일 값(서버가 기준 컷 저장 때 기록, 2026-11-25 C2) */
-export type RefStyle = { wedding: string; title: string; values: Record<"contrast" | "saturation" | "sharpen" | "vignette", number> };
+export type RefStyle = { wedding: string; title: string; values: Record<"contrast" | "saturation" | "sharpen" | "vignette", number> & Partial<Record<CbKey, number>> };
 export type AccountPrefs = { look: string | null; lookAdj: Record<string, LookAdj>; skin?: SkinTone | null; refStyle?: RefStyle };
 /** 신랑·신부 링크(2026-12-08) */
 export type Share = { url: string; pin: string; created_at: string };
@@ -83,7 +91,15 @@ export const api = {
   exif: (id: string, name: string) => req<Exif>("GET", `/api/weddings/${id}/exif/${encodeURIComponent(name)}`),
   prefs: () => req<{ prefs: AccountPrefs }>("GET", "/api/me/prefs"),
   savePrefs: (p: Partial<AccountPrefs>) => req<{ prefs: AccountPrefs }>("PUT", "/api/me/prefs", p),
-  signup: (email: string, password: string, agree: boolean) => req<{ user: User }>("POST", "/api/auth/signup", { email, password, agree }),
+  signup: (email: string, password: string, agree: boolean, invite?: string) =>
+    req<{ user: User }>("POST", "/api/auth/signup", { email, password, agree, ...(invite ? { invite } : {}) }),
+  /** 로그인 화면 설정(2026-12-09 베타): 초대 전용인지, 카카오·구글 키가 있는지 */
+  authOptions: () => req<{ invite_only: boolean; google: boolean; kakao: boolean }>("GET", "/api/auth/options"),
+  /** 운영자가 보낸 비밀번호 다시 만들기 링크의 토큰으로 새 비밀번호 정하기(바꾸면 바로 로그인) */
+  resetPassword: (token: string, password: string) => req<{ user: User }>("POST", "/api/auth/reset", { token, password }),
+  /** 의견 보내기(2026-12-09 베타) */
+  feedback: (text: string, path: string, weddingId?: string) =>
+    req<{ ok: boolean }>("POST", "/api/feedback", { text, path, ...(weddingId ? { wedding_id: weddingId } : {}) }),
   /** 계정 탈퇴: 이메일 가입은 비밀번호, 구글·카카오 가입은 confirm '탈퇴' */
   deleteAccount: (body: { password?: string; confirm?: string }) => req<{ ok: boolean; weddings_deleted: number }>("DELETE", "/api/me", body),
   login: (email: string, password: string) => req<{ user: User }>("POST", "/api/auth/login", { email, password }),
@@ -134,6 +150,9 @@ export const api = {
     req<{ temp: number; tint: number; limited: boolean; clipped: boolean; shaded: boolean; exact: { temp: number; tint: number } }>("POST", `/api/weddings/${id}/photos/${pid}/white`, { x, y, pure }),
   saveReference: (id: string, z: number, settings: Partial<Settings>, refId?: number) =>
     req("PUT", `/api/weddings/${id}/zones/${z}/reference`, { settings, ...(refId !== undefined ? { ref_id: refId } : {}) }),
+  /** 저장 안 한 장면의 기준 사진만 바꿈(값은 저장하지 않음) */
+  changeReferencePhoto: (id: string, z: number, refId: number) =>
+    req("PUT", `/api/weddings/${id}/zones/${z}/reference`, { ref_id: refId, ref_only: true }),
   fixes: (id: string) => req<{ items: FixItem[]; colors: Record<string, string> }>("GET", `/api/weddings/${id}/fixes`),
   saveFix: (id: string, pid: number, v: { dx: number; dm: number; dg: number }) => req("PUT", `/api/weddings/${id}/fixes/${pid}`, v),
   /** 전체 확인 '이 사진만 따로 조정'(직접 맞추기 목록 밖 사진도). reset이면 자동 값으로 */
@@ -145,6 +164,7 @@ export const api = {
   },
   looks: () => req<LookItem[]>("GET", "/api/looks"),
   suspects: (id: string) => req<{ items: Suspect[] }>("GET", `/api/weddings/${id}/suspects`),
+  discards: (id: string) => req<{ items: Discard[] }>("GET", `/api/weddings/${id}/discards`),
   decide: (id: string, pid: number, decision: Decision) => req("PUT", `/api/weddings/${id}/decisions/${pid}`, { decision }),
   selectDone: (id: string) => req("POST", `/api/weddings/${id}/select-done`, {}),
 };

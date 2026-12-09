@@ -7,7 +7,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Gift } from "lucide-react";
+import { Gift, MoreHorizontal } from "lucide-react";
+import { toast } from "sonner";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { useConfirm } from "@/components/app/confirm";
 import { cn } from "cn";
 import { BrandImg, StageLine } from "@/components/app/bits";
 import { OuterShell } from "@/components/app/outer-shell";
@@ -50,10 +53,27 @@ export default function Weddings() {
   }, [router]);
 
   const weddings = list.data?.weddings ?? [];
+  // 결혼식 지우기(2026-12-09 대표님): 14일 자동 삭제를 기다리지 않고 바로. 되돌릴 수 없어 한 번 더 물음
+  const [ask, confirmEl] = useConfirm();
+  async function remove(w: Wedding) {
+    const ok = await ask({
+      title: `'${w.title}' 결혼식을 지울까요?`,
+      body: "올린 사진, 보정 값, 만든 다운로드 파일, 신랑·신부 링크가 모두 지워져요. 되돌릴 수 없어요.",
+      ok: "지우기", cancel: "그대로 두기", danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api.deleteWedding(w.id);
+      qc.setQueryData<{ weddings: Wedding[] }>(["weddings"], (old) => old && { ...old, weddings: old.weddings.filter((x) => x.id !== w.id) });
+      void qc.invalidateQueries({ queryKey: ["weddings"] });
+      toast(`'${w.title}' 결혼식을 지웠어요`);
+    } catch (x) { toast.error(x instanceof ApiError ? x.message : "지우지 못했어요"); }
+  }
   const loading = list.isLoading || me.isLoading;
   const free = (me.data?.user.free_weddings_left ?? 0) > 0;
   return (
     <OuterShell active="weddings">
+      {confirmEl}
       <div className="flex flex-wrap items-end justify-between gap-6 pt-12">
         <div>
           <h1 className="text-[34px] font-bold leading-tight tracking-[-0.03em] sm:text-[40px]">내 결혼식</h1>
@@ -90,7 +110,7 @@ export default function Weddings() {
           <BrandImg name="empty-first.jpg" alt="" className="mx-auto hidden aspect-[4/3] w-full max-w-[280px] rounded-[14px] md:block" />
         </div>
       ) : (
-        <ul className="mt-7 overflow-hidden rounded-[18px] bg-panel shadow-card">{weddings.map((w) => <Row key={w.id} w={w} />)}</ul>
+        <ul className="mt-7 overflow-hidden rounded-[18px] bg-panel shadow-card">{weddings.map((w) => <Row key={w.id} w={w} onDelete={() => remove(w)} />)}</ul>
       )}
       <div className="mt-4 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2 text-[13px] text-text-3">
         <p>올린 사진과 결과는 만든 날부터 14일 뒤 자동으로 지워져요. {COPY.noTraining}</p>
@@ -122,7 +142,7 @@ const ACTION: Record<Wedding["stage"], [string, boolean] | null> = {
   learning: ["이어서 하기", true], exporting: ["진행 보기", false], exported: ["다운로드", true], link_only: ["신랑·신부 링크", false], deleting: null,
 };
 
-function Row({ w }: { w: Wedding }) {
+function Row({ w, onDelete }: { w: Wedding; onDelete: () => void }) {
   const linkOnly = w.stage === "link_only";
   const days = fmt.daysLeft(linkOnly && w.share_until ? w.share_until : w.delete_at);
   const running = w.job && ["queued", "running"].includes(w.job.state);
@@ -134,8 +154,8 @@ function Row({ w }: { w: Wedding }) {
   const sub = w.stage === "editing" && w.progress && w.progress.fix_total > 0 && w.progress.fix_done < w.progress.fix_total && w.progress.references_saved >= w.progress.zones
     ? `직접 맞추기 ${w.progress.fix_done} / ${w.progress.fix_total}장 · ` : "";
   return (
-    <li className="border-b border-line last:border-b-0">
-      <Link href={stagePath(w)} className="group grid grid-cols-[96px_1fr] items-center gap-x-4 gap-y-3 px-4 py-4 transition-colors hover:bg-hover/60 sm:grid-cols-[132px_1fr_220px_130px] sm:gap-6 sm:px-5 sm:py-[18px]">
+    <li className="flex items-center border-b border-line last:border-b-0">
+      <Link href={stagePath(w)} className="group grid min-w-0 flex-1 grid-cols-[96px_1fr] items-center gap-x-4 gap-y-3 px-4 py-4 transition-colors hover:bg-hover/60 sm:grid-cols-[132px_1fr_220px_130px] sm:gap-6 sm:px-5 sm:py-[18px]">
         <Cover w={w} />
         <span className="min-w-0">
           <span className="block truncate text-[17px] font-semibold tracking-[-0.01em]">{w.title}</span>
@@ -150,6 +170,18 @@ function Row({ w }: { w: Wedding }) {
             action[1] ? "bg-primary text-primary-foreground group-hover:bg-primary/85" : "bg-raised text-text group-hover:bg-hover")}>{action[0]}</span>
         )}
       </Link>
+      {/* 줄 끝 더보기: 지우기. 분석·적용·파일 만들기 중에는 끝난 뒤에(지우는 작업과 겹치지 않게) */}
+      <DropdownMenu>
+        <DropdownMenuTrigger aria-label={`${w.title} 더보기`}
+          className="mr-2 grid size-8 shrink-0 place-items-center rounded-md text-text-3 hover:bg-hover hover:text-text sm:mr-3">
+          <MoreHorizontal className="size-4" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-52">
+          <DropdownMenuItem variant="destructive" disabled={!!running || w.stage === "deleting"} onClick={onDelete}>
+            {running ? "작업이 끝나면 지울 수 있어요" : "결혼식 지우기"}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </li>
   );
 }

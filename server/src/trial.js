@@ -89,7 +89,7 @@ function analyze(ctx, req, res) {
 async function makeReady(ctx, t, prep) {
   const zones = Array.isArray(prep?.zones) ? prep.zones : [];
   for (const z of zones) {
-    const r = await engine(ctx, 'PUT', `/v1/weddings/${t.id}/zones/${encodeURIComponent(z.zone)}/reference`, JSON.stringify({ settings: {} }));
+    const r = await engine(ctx, 'PUT', `/v1/weddings/${t.id}/zones/${encodeURIComponent(z.zone)}/reference`, JSON.stringify({ auto: true }));   // 체험도 자동 값(기본값 = 대표님 손, 2026-12-09)
     if (!r.ok) throw new HttpError(502, '결과를 만들지 못했어요. 처음부터 다시 시도해 주세요');
   }
   ctx.db.app.run('UPDATE trials SET ready=1 WHERE id=?', t.id);

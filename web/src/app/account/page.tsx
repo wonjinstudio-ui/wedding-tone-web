@@ -93,7 +93,8 @@ function WorkHistory() {
         <div className="mt-4 rounded-2xl bg-raised px-5 py-4 text-sm">
           <p className="font-medium">다음 결혼식에 불러올 보정값</p>
           <p className="mt-1 text-text-2">
-            {Object.entries(st.values).map(([k, v]) => `${STYLE_LABEL[k] ?? k} ${fmt.signed(v)}`).join(" · ")}
+            {[...Object.entries(st.values).filter(([k]) => !k.startsWith("cb_")).map(([k, v]) => `${STYLE_LABEL[k] ?? k} ${fmt.signed(v)}`),
+              ...(Object.entries(st.values).some(([k, v]) => k.startsWith("cb_") && v) ? ["색 균형 있음"] : [])].join(" · ")}
             <span className="text-text-3"> — ‘{st.title}’ 기준 사진에서 저장</span>
           </p>
           <p className="mt-1 text-xs text-text-3">새 결혼식의 첫 기준 사진에서 ‘지난 보정값 불러오기’로 쓸 수 있어요.</p>

@@ -12,17 +12,20 @@ import { DesktopOnly, WorkLayout, WorkNext } from "@/components/app/work-shell";
 import { PendingBadge, PhotoStage, isTyping, useHoldSpace } from "@/components/app/photo-stage";
 import { SliderRow, sign, type SliderDef } from "@/components/app/slider-row";
 import { Kbd, LoadError, PanelLabel, PhotoBadge } from "@/components/app/bits";
-import { PhotoInfo } from "@/components/app/histogram";
 import Link from "next/link";
 import { api, ApiError, renderUrl, type FixItem } from "@/lib/api";
 import { prefetchImage, usePreview } from "@/lib/preview";
-import { usePrefs, zoneColor } from "@/lib/hooks";
+import { useUndo, useUndoKeyLabel } from "@/lib/use-undo";
+import { usePrefs, useWedding, zoneColor } from "@/lib/hooks";
 
 export default function FixesPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const qc = useQueryClient();
   const fq = useQuery({ queryKey: ["fixes", id], queryFn: () => api.fixes(id) });
+  // 위 단계 막대로 기준 사진을 다 저장하기 전에 들어올 수 있음 → 막지 않고 한 줄로 알려 줌(전체 확인의 '아직 적용 안 함' 줄과 같게, 2026-12-09)
+  const prog = useWedding(id).data?.wedding.progress;
+  const refsLeft = prog && prog.zones > 0 ? prog.zones - prog.references_saved : 0;
   // 서버 목록에서 시작해 이 화면에서 고친 값을 들고 있음
   const [local, setLocal] = useState<FixItem[] | null>(null);
   const items = useMemo(() => local ?? fq.data?.items ?? [], [local, fq.data]);
@@ -52,15 +55,23 @@ export default function FixesPage() {
 
 
   const it = items[i];
+  // ⌘Z / Ctrl+Z: 이 사진의 밝기·색온도·틴트를 한 단계씩 되돌림(2026-12-09 베타 의견)
+  const UNDO_KEY = useUndoKeyLabel();
+  useUndo(it ? `photo${it.id}` : null, it ? [it.dx, it.dm, it.dg] : null, ([dx, dm, dg]) => {
+    if (!it) return;
+    setItems((xs) => xs.map((x) => (x.id === it.id ? { ...x, dx, dm, dg } : x)));
+  });
   const finished = items.length > 0 && i >= items.length;
   const doneN = items.filter((x) => x.done).length;
   const delta: [number, number, number] = it ? [it.dx, it.dm, it.dg] : [0, 0, 0];
-  const { url, pending } = usePreview(id, it?.id ?? null, { mode: "zone0", delta, edge: 1600 });
+  const { url, pending, error: previewError, retry: retryPreview } = usePreview(id, it?.id ?? null, { mode: "zone0", delta, edge: 1600 });
 
-  // 다음 사진 두 장을 미리 그려 둠(서버 현상 캐시를 데움)
+  // 다음 사진 두 장을 미리 그려 둠(서버 현상 캐시를 데움). 사진을 옮길 때만 — 키를 누를 때마다 다시 그리면 지금 사진 그림이 늦어짐(2026-12-09)
+  const itemsRef = useRef(items);
+  useEffect(() => { itemsRef.current = items; });
   useEffect(() => {
-    for (const k of [1, 2]) { const n = items[i + k]; if (n) prefetchImage(renderUrl(id, n.id, { mode: "zone0", edge: 1600, dx: n.dx, dm: n.dm, dg: n.dg })); }
-  }, [i, items, id]);
+    for (const k of [1, 2]) { const n = itemsRef.current[i + k]; if (n) prefetchImage(renderUrl(id, n.id, { mode: "zone0", edge: 1600, dx: n.dx, dm: n.dm, dg: n.dg })); }
+  }, [i, items.length, id]);
   useEffect(() => { strip.current?.querySelector(`[data-i="${i}"]`)?.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" }); }, [i]);
 
   const bump = useCallback((k: "dx" | "dm" | "dg", v: number) => {
@@ -97,8 +108,9 @@ export default function FixesPage() {
       void qc.invalidateQueries({ queryKey: ["wedding", id] });
       if (next) {
         toast(`이 사진을 제외했어요`, { action: { label: "다시 넣기", onClick: () => { void api.decide(id, cur.id, null).then(() => qc.invalidateQueries({ queryKey: ["wedding", id] })); setLocal((p) => (p ?? xs).map((x) => (x.id === cur.id ? { ...x, excluded: false } : x))); } } });
-        const n = xs.findIndex((x, j) => j > i && !x.done && !x.excluded);
-        setI(n >= 0 ? n : xs.length);
+        const open = (x: FixItem) => !x.done && !x.excluded;   // 저장과 같이: 뒤에 없으면 앞쪽 남은 사진으로(안 본 사진을 둔 채 끝나지 않게)
+        const n = xs.findIndex((x, j) => j > i && open(x));
+        setI(n >= 0 ? n : (xs.findIndex(open) >= 0 ? xs.findIndex(open) : xs.length));
       }
     } catch (x) { toast.error(x instanceof ApiError ? x.message : "제외하지 못했어요"); }
     finally { saving.current = false; }
@@ -150,6 +162,14 @@ export default function FixesPage() {
   const allDone = items.length > 0 && items.every((x) => x.done || x.excluded);
   const refUrl = it ? renderUrl(id, it.ref, { mode: "ref", edge: 1600 }) : null;
 
+  // 기준 사진을 하나도 저장하지 않았으면(409) 다시 시도해도 같음 → 할 일만 알려 줌(2026-12-09 점검)
+  if (fq.isError && fq.error instanceof ApiError && fq.error.status === 409) return (
+    <div role="status" className="flex h-full flex-col items-center justify-center gap-4 px-6 text-center">
+      <p className="text-md text-text">{fq.error.message}</p>
+      <p className="text-sm text-text-2">직접 맞추기는 장면마다 기준 사진을 저장한 뒤에 해요.</p>
+      <Button className="h-10 px-5" render={<Link href={`/w/${id}/reference`} />} nativeButton={false}>기준 사진 화면으로</Button>
+    </div>
+  );
   if (fq.isError) return (
     <LoadError message={fq.error instanceof ApiError ? fq.error.message : undefined} onRetry={() => fq.refetch()}>
       <Link className="text-sm text-text-2 underline underline-offset-4" href={`/w/${id}/reference`}>기준 사진 화면으로</Link>
@@ -172,7 +192,7 @@ export default function FixesPage() {
         <h1 className="text-[26px] font-semibold tracking-[-0.02em]">직접 맞추기를 마쳤어요</h1>
         <p className="mt-3 text-[15px] text-text-2 tnum">{items.length}장 중 {changed}장을 직접 맞췄고, {items.length - changed - excludedN}장은 그대로 좋다고 했어요{excludedN > 0 ? `. ${excludedN}장은 제외했어요` : ""}.</p>
         <p className="mt-1 text-[13px] text-text-3">이제 이 값을 배워서 나머지 사진에 적용해요.</p>
-        <Button className="mt-7 h-11 px-6 text-[15px]" onClick={learn} disabled={learning}>
+        <Button className="mt-7 h-11 px-6 text-[15px]" onClick={learn} disabled={!allDone || learning}>
           {learning ? <><Loader2 className="animate-spin" /> 나머지 사진에 적용하는 중…</> : "나머지 사진에 적용"}
         </Button>
         <p className="mt-4 text-sm text-text-3"><Kbd>Backspace</Kbd> 로 돌아가 고칠 수 있어요</p>
@@ -192,7 +212,12 @@ export default function FixesPage() {
         <PhotoStage src={url} beforeSrc={it ? renderUrl(id, it.id, { mode: "before" }) : null} showBefore={held} label="지금 사진" />
         {!held && it && <span className="pointer-events-none absolute left-4 top-4 rounded bg-black/70 px-2 py-1 text-xs font-semibold text-white">지금 사진{it.excluded ? " · 제외됨" : ""}</span>}
         {/* 그림이 뜨기 전의 Enter는 저장하지 않음(안 본 사진 저장 방지) → 왜 안 넘어가는지 한 줄로 알려 줌 */}
-        {it && !url && <p role="status" className="pointer-events-none absolute left-0 right-0 top-1/2 text-center text-sm text-on-canvas-2">사진을 불러오는 중… 뜨면 Enter로 저장해요</p>}
+        {it && !url && !previewError && <p role="status" className="pointer-events-none absolute left-0 right-0 top-1/2 text-center text-sm text-on-canvas-2">사진을 불러오는 중… 뜨면 Enter로 저장해요</p>}
+        {it && !url && previewError && (
+          <p role="alert" className="absolute left-0 right-0 top-1/2 text-center text-sm text-on-canvas-2">
+            사진을 만들지 못했어요. <button className="underline underline-offset-2 hover:text-on-canvas" onClick={retryPreview}>다시 시도</button>
+          </p>
+        )}
       </div>
       {hintSeen < 3 && (
         <p className="pointer-events-none absolute bottom-2 left-0 right-0 text-center text-xs text-text-3">
@@ -205,7 +230,6 @@ export default function FixesPage() {
   const right = (
     <div className="flex h-full flex-col">
       <div className="flex-1 space-y-5 overflow-y-auto p-4">
-        {!finished && <PhotoInfo id={id} name={null} src={url} />}
         <div className="flex items-baseline justify-between">
           <PanelLabel>{finished ? "직접 맞추기" : "이 사진"}</PanelLabel>
           <span className="text-[13px] tnum text-text-2">{finished ? `${doneN} / ${items.length}장 맞춤` : `${i + 1} / ${items.length}`}</span>
@@ -223,7 +247,7 @@ export default function FixesPage() {
             {/* 색온도 값은 미레드(엔진 tonefix.py). 단위를 몰라 헷갈렸음(2026-12-08 사용성 시험) → 라이트룸 색온도로 대략 얼마인지 */}
             <p className="text-[11.5px] leading-relaxed text-text-3">색온도 40 ≈ 라이트룸 색온도 약 1,000K(5,500K 기준)</p>
             <p className="text-[11.5px] leading-relaxed text-text-3">
-              키보드: <Kbd>↑</Kbd><Kbd>↓</Kbd> 밝기 · <Kbd>←</Kbd><Kbd>→</Kbd> 색온도 · <Kbd>,</Kbd><Kbd>.</Kbd> 틴트 · <Kbd>Shift</Kbd> 3배 · <Kbd>0</Kbd> 처음 값으로
+              키보드: <Kbd>↑</Kbd><Kbd>↓</Kbd> 밝기 · <Kbd>←</Kbd><Kbd>→</Kbd> 색온도 · <Kbd>,</Kbd><Kbd>.</Kbd> 틴트 · <Kbd>{UNDO_KEY}</Kbd> 되돌리기 · <Kbd>Shift</Kbd> 3배 · <Kbd>0</Kbd> 처음 값으로
             </p>
             <button onClick={toggleExclude} className="flex w-full items-center justify-between rounded-lg border border-line px-3 py-2 text-left text-[13px] text-text-2 hover:bg-hover hover:text-text">
               <span>{it.excluded ? "이 사진을 제외했어요 · 다시 넣기" : "흔들렸거나 못 쓰는 사진이면 제외"}</span><Kbd>X</Kbd>
@@ -272,7 +296,14 @@ export default function FixesPage() {
           {learning ? <><Loader2 className="animate-spin" /> 적용하는 중…</> : "나머지 사진에 적용 →"}
         </Button>
       </WorkNext>
-      <WorkLayout toolbar={toolbar} center={center} right={right} strip={stripEl} status={status} />
+      <WorkLayout toolbar={toolbar} right={right} strip={stripEl} status={status} center={refsLeft > 0 ? (
+        <div className="flex h-full flex-col">
+          <div className="shrink-0 border-b border-line bg-raised px-4 py-2 text-[13px] text-warn-fg">
+            기준 사진을 저장하지 않은 장면이 {refsLeft}개 있어요. 그 장면 사진은 아직 기준이 없어요. <Link className="font-medium underline" href={`/w/${id}/reference`}>기준 사진 화면</Link>에서 먼저 저장해 주세요.
+          </div>
+          <div className="relative min-h-0 flex-1">{center}</div>
+        </div>
+      ) : center} />
     </DesktopOnly>
   );
 }

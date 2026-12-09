@@ -3,6 +3,7 @@ Description=한톤 API 서버 (가입·업로드·작업·다운로드)
 After=network.target
 
 [Service]
+LimitNOFILE=65536
 User=wsnap
 WorkingDirectory=/srv/wsnap/app/web/server
 EnvironmentFile=/etc/wsnap/wsnap.env
