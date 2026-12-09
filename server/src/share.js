@@ -8,7 +8,7 @@
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { HttpError, send, readJson, parseCookies, cookie, rateLimiter } from './http.js';
-import { requireUser, clientIp } from './auth.js';
+import { requireUser, clientIp, readPrefs, publicStudio } from './auth.js';
 import { newId, now, isoAfter } from './db.js';
 import { wedding, streamExport, NAME, galleryExport, pickedCount } from './weddings.js';
 
@@ -184,7 +184,7 @@ function gallery(ctx, req, res, { token }) {
   const owner = ctx.db.app.get('SELECT name FROM users WHERE id=?', w.user_id);
   markSeen(ctx, w);
   send(res, 200, {
-    title: w.title, photographer: owner?.name || null, delete_at: linkUntil(w), until: linkUntil(w), zip_until: zipUntil(w),
+    title: w.title, photographer: owner?.name || null, studio: publicStudio(readPrefs(ctx, w.user_id)), delete_at: linkUntil(w), until: linkUntil(w), zip_until: zipUntil(w),
     limit: w.share_limit ?? null, picked: pickedCount(ctx, w.id, g.names), submitted_at: w.share_submitted_at ?? null,
     photos: g.names.map((n) => ({ name: n, picked: !!picks.get(n)?.picked, note: picks.get(n)?.note || '' })),
   });

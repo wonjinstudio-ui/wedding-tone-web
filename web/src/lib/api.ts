@@ -66,7 +66,9 @@ export type LookAdj = { strength: number; adjust: Record<string, number> };
 export type SkinTone = { key: "milky" | "lively" | "warm"; s: number };
 /** 지난 결혼식 기준 컷의 스타일 값(서버가 기준 컷 저장 때 기록, 2026-11-25 C2) */
 export type RefStyle = { wedding: string; title: string; values: Record<"contrast" | "saturation" | "sharpen" | "vignette", number> & Partial<Record<CbKey, number>> };
-export type AccountPrefs = { look: string | null; lookAdj: Record<string, LookAdj>; skin?: SkinTone | null; refStyle?: RefStyle };
+/** 작가 정보(2026-12-09): 계정에 하나, show가 켜져 있으면 모든 신랑·신부 페이지에 보임 */
+export type Studio = { name: string; phone: string; email: string; show: boolean };
+export type AccountPrefs = { look: string | null; lookAdj: Record<string, LookAdj>; skin?: SkinTone | null; refStyle?: RefStyle; studio?: Studio | null };
 /** 신랑·신부 링크(2026-12-08) */
 export type Share = { url: string; pin: string; created_at: string };
 /** 촬영 정보(로컬 저장소에서만 옴, 없는 값은 빠짐) */
@@ -79,7 +81,7 @@ export type LinkPeriod = { until: string | null; zip_until: string | null; can_e
 /** 작가 현황(2026-12-09): 링크를 처음·마지막으로 연 시각, 마지막으로 하트·메모를 바꾼 시각 */
 export type CoupleSeen = { opened_at: string | null; seen_at: string | null; last_pick_at: string | null };
 export type ShareInfo = { share: Share | null; ready: boolean; photos: number; delete_at: string; picks: Pick[] } & SelectState & LinkPeriod & CoupleSeen;
-export type Gallery = { title: string; photographer: string | null; delete_at: string; until: string; zip_until: string | null; photos: Pick[] } & SelectState;
+export type Gallery = { title: string; photographer: string | null; studio?: { name: string | null; phone: string | null; email: string | null } | null; delete_at: string; until: string; zip_until: string | null; photos: Pick[] } & SelectState;
 /** 가입 전 체험(2026-12-08) */
 export type TrialPhoto = { id: number; name: string; zone: number; is_ref: boolean };
 export type TrialStatus = { trial: { delete_at: string; max_photos: number }; uploaded: number; stage: "uploading" | "analyzing" | "ready" | "failed";

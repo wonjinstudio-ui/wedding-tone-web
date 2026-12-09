@@ -182,7 +182,28 @@ function cleanPrefs(b) {
       out.skin = { key: s.key, s: st };
     }
   }
+  // 작가 정보(2026-12-09): 스튜디오 이름·연락처·이메일. show가 켜져 있으면 신랑·신부 페이지에 보임
+  if ('studio' in b) {
+    const t = b.studio;
+    if (t === null) out.studio = null;
+    else {
+      if (typeof t !== 'object' || Array.isArray(t) || typeof t.show !== 'boolean') throw new HttpError(400, 'studio는 {name, phone, email, show} 또는 null');
+      const str = (v) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, '').trim() : '');
+      const name = str(t.name), phone = str(t.phone), email = str(t.email);
+      if (name.length > 40) throw new HttpError(400, '스튜디오 이름은 40자까지 적을 수 있어요');
+      if (phone && !/^[0-9+\-() .]{3,30}$/.test(phone)) throw new HttpError(400, '연락처는 숫자와 - 로 적어 주세요');
+      if (email && (email.length > 100 || !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email))) throw new HttpError(400, '이메일 형식을 확인해 주세요');
+      out.studio = { name, phone, email, show: t.show };
+    }
+  }
   return out;
+}
+
+/** 신랑·신부 페이지에 보일 작가 정보: 보이기를 켰고 한 칸이라도 적었을 때만 */
+export function publicStudio(prefs) {
+  const t = prefs?.studio;
+  if (!t?.show || !(t.name || t.phone || t.email)) return null;
+  return { name: t.name || null, phone: t.phone || null, email: t.email || null };
 }
 
 export function readPrefs(ctx, userId) {

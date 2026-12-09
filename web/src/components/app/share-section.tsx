@@ -7,6 +7,7 @@ import { Check, Copy, Heart, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/app/confirm";
+import { StudioInfo } from "@/components/app/studio-info";
 import { api, ApiError, COPY, fmt, renderUrl, type Photo } from "@/lib/api";
 import { lightroomNames, notesList } from "@/lib/select-copy";
 import { cn } from "@/lib/utils";
@@ -143,6 +144,7 @@ export function ShareSection({ id, title, linkOnly, onCreated }: { id: string; t
             </div>
           </>
         )}
+        <StudioInfo />
       </div>
 
       <div>

@@ -397,6 +397,32 @@ async function openLink(w, body) {
 }
 
 // 2026-12-09 작가 현황 페이지: 보냄 → 열어 봄 → 고르는 중 → 다 골랐어요, 목록 줄에도
+// 2026-12-09 대표님: 작가가 스튜디오 이름·연락처·이메일을 적고, 원하면 신랑·신부 페이지에 보이기
+test('작가 정보: 계정에 저장, 보이기를 켜면 신랑·신부 페이지에', async () => {
+  const { w } = await galleryWedding('작가 정보 결혼식');
+  const { token, C } = await openLink(w);
+  assert.equal((await call('GET', `/api/g/${token}`, { headers: C })).body.studio, null);              // 적기 전
+  let r = await call('PUT', '/api/me/prefs', { token: A, json: { studio: { name: '  봄날 스튜디오 ', phone: '010-1234-5678', email: 'hello@studio.test', show: true } } });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body.prefs.studio, { name: '봄날 스튜디오', phone: '010-1234-5678', email: 'hello@studio.test', show: true });
+  assert.deepEqual((await call('GET', `/api/g/${token}`, { headers: C })).body.studio, { name: '봄날 스튜디오', phone: '010-1234-5678', email: 'hello@studio.test' });
+  // 빈 칸은 빼고 보임
+  await call('PUT', '/api/me/prefs', { token: A, json: { studio: { name: '봄날 스튜디오', phone: '', email: '', show: true } } });
+  assert.deepEqual((await call('GET', `/api/g/${token}`, { headers: C })).body.studio, { name: '봄날 스튜디오', phone: null, email: null });
+  // 보이기를 끄면 저장은 남고 신랑·신부에게는 안 보임
+  r = await call('PUT', '/api/me/prefs', { token: A, json: { studio: { name: '봄날 스튜디오', phone: '010-1234-5678', email: '', show: false } } });
+  assert.equal(r.body.prefs.studio.phone, '010-1234-5678');
+  assert.equal((await call('GET', `/api/g/${token}`, { headers: C })).body.studio, null);
+  // 다 비우면 켜 있어도 안 보임
+  await call('PUT', '/api/me/prefs', { token: A, json: { studio: { name: '', phone: '', email: '', show: true } } });
+  assert.equal((await call('GET', `/api/g/${token}`, { headers: C })).body.studio, null);
+  // 형식 검사
+  for (const bad of [{ email: 'not-an-email' }, { phone: '전화<script>' }, { name: 'x'.repeat(41) }, { show: 'yes' }]) {
+    assert.equal((await call('PUT', '/api/me/prefs', { token: A, json: { studio: { name: '', phone: '', email: '', show: true, ...bad } } })).status, 400, JSON.stringify(bad));
+  }
+  await call('PUT', '/api/me/prefs', { token: A, json: { studio: null } });
+});
+
 test('작가 현황: 링크를 연 시각·마지막 하트 시각, 목록 줄에 고른 장수', async () => {
   const { w } = await galleryWedding('현황 결혼식');
   const row = async () => (await call('GET', '/api/weddings', { token: A })).body.weddings.find((x) => x.id === w);

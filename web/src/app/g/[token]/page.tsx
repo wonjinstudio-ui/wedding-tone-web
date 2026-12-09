@@ -6,7 +6,7 @@
 import { useParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, Download, Heart, Loader2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, Heart, Loader2, Mail, Phone, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -78,8 +78,16 @@ export default function GalleryPage() {
       <section className="mx-auto max-w-[1280px] px-4 pb-4 pt-2 sm:px-6">
         <h1 className="text-[26px] font-bold leading-tight tracking-[-0.02em] sm:text-[34px]">{g.title}</h1>
         <p className="mt-2 text-sm text-text-2">
-          {g.photographer ? `${g.photographer} 작가 · ` : ""}사진 {fmt.n(g.photos.length)}장 · {fmt.date(g.until ?? g.delete_at)}까지 볼 수 있어요
+          {g.studio?.name ? `${g.studio.name} · ` : g.photographer ? `${g.photographer} 작가 · ` : ""}사진 {fmt.n(g.photos.length)}장 · {fmt.date(g.until ?? g.delete_at)}까지 볼 수 있어요
         </p>
+        {/* 작가 정보(2026-12-09): 작가가 '보이기'를 켰을 때만, 누르면 바로 전화·메일 */}
+        {(g.studio?.phone || g.studio?.email) && (
+          <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-text-2">
+            <span className="text-text-3">작가님 연락처</span>
+            {g.studio.phone && <a href={`tel:${g.studio.phone.replace(/[^0-9+]/g, "")}`} className="flex items-center gap-1.5 tnum hover:text-text"><Phone className="size-3.5" />{g.studio.phone}</a>}
+            {g.studio.email && <a href={`mailto:${g.studio.email}`} className="flex items-center gap-1.5 hover:text-text"><Mail className="size-3.5" />{g.studio.email}</a>}
+          </p>
+        )}
         <p className="mt-3 max-w-[60ch] text-sm leading-relaxed text-text-2">
           {locked ? "고른 사진을 작가님께 보냈어요. 사진 보기와 받기는 그대로 할 수 있어요."
             : `마음에 드는 사진${limit != null ? ` ${fmt.n(limit)}장` : ""}에 하트를 누르고, 고쳐 줬으면 하는 점은 사진을 열어 메모로 남겨 주세요. 다 고르면 '다 골랐어요'를 눌러 주세요.`}
