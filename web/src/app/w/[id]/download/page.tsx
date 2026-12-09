@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import { useMe, useWedding } from "@/lib/hooks";
 import { ago, coupleLine } from "@/lib/couple";
 import { ShareSection } from "@/components/app/share-section";
+import { StudioInfo } from "@/components/app/studio-info";
 import { useConfirm } from "@/components/app/confirm";
 import { StepTrail } from "@/components/app/work-shell";
 
@@ -262,6 +263,8 @@ function CoupleCard({ id, title }: { id: string; title: string }) {
         <p className="mt-1.5 text-sm text-text-2 tnum">{line}{d.share && d.seen_at ? ` · 마지막으로 본 때 ${ago(d.seen_at)}` : ""}</p>
       </div>
       <Button className="h-11 rounded-xl px-5 text-[14px]" render={<Link href={`/w/${id}/couple`} />} nativeButton={false}>현황 보기 →</Button>
+      {/* 링크를 만든 뒤에도 작가 정보를 여기서 바로 고치게(2026-12-09 대표님) */}
+      <div className="basis-full"><StudioInfo linkOpen={!!d.share} /></div>
     </section>
   );
 }

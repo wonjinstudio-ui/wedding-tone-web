@@ -11,7 +11,8 @@ import { api, ApiError, type AccountPrefs, type Studio } from "@/lib/api";
 const EMPTY: Studio = { name: "", phone: "", email: "", show: true };
 const field = "h-10 w-full rounded-lg border border-line-strong bg-bg px-3 text-sm outline-none focus:border-text";
 
-export function StudioInfo() {
+/** linkOpen: 이미 보낸 링크가 있으면, 고친 내용이 그 링크에 바로 보인다고 알려 줌(새 링크 필요 없음) */
+export function StudioInfo({ linkOpen }: { linkOpen?: boolean }) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["prefs"], queryFn: api.prefs, staleTime: 60_000, refetchOnWindowFocus: false });
   const saved = q.data?.prefs.studio ?? null;
@@ -28,7 +29,8 @@ export function StudioInfo() {
       const r = await api.savePrefs({ studio: next });
       qc.setQueryData<{ prefs: AccountPrefs }>(["prefs"], r);
       setDraft(null);
-      toast(next.show && (next.name || next.phone || next.email) ? "저장했어요. 신랑·신부 페이지에 보여요" : "저장했어요");
+      const visible = next.show && !!(next.name || next.phone || next.email);
+      toast(visible ? (linkOpen ? "저장했어요. 이미 보낸 링크에도 바로 보여요" : "저장했어요. 신랑·신부 페이지에 보여요") : (linkOpen ? "저장했어요. 이미 보낸 링크에서도 안 보여요" : "저장했어요"));
     } catch (x) { toast.error(x instanceof ApiError ? x.message : "저장하지 못했어요. 잠시 뒤 다시 시도해 주세요"); }
     setBusy(false);
   }
@@ -50,7 +52,7 @@ export function StudioInfo() {
   return (
     <div className="mt-5 border-t border-line pt-4">
       <p className="text-sm font-semibold">작가 정보 <span className="font-normal text-text-3">(선택)</span></p>
-      <p className="mt-1 text-[13px] leading-relaxed text-text-3">적은 칸만 신랑·신부 페이지 위쪽에 보여요. 계정에 저장돼 모든 결혼식 링크에 같이 보여요.</p>
+      <p className="mt-1 text-[13px] leading-relaxed text-text-3">적은 칸만 신랑·신부 페이지 위쪽에 보여요. 계정에 저장돼 모든 결혼식 링크에 같이 보여요.{linkOpen && <><br /><b className="font-medium text-text-2">이미 보낸 링크에도 저장하는 즉시 바뀌어요.</b> 새 링크를 다시 보내지 않아도 돼요.</>}</p>
       <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
         <label className="text-[13px] text-text-2">스튜디오 이름
           <input className={field + " mt-1"} maxLength={40} value={draft.name} onChange={(e) => set({ name: e.target.value })} placeholder="예: 봄날 스튜디오" />

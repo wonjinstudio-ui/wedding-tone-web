@@ -144,7 +144,7 @@ export function ShareSection({ id, title, linkOnly, onCreated }: { id: string; t
             </div>
           </>
         )}
-        <StudioInfo />
+        <StudioInfo linkOpen={!!s} />
       </div>
 
       <div>
